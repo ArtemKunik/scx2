@@ -1,0 +1,4581 @@
+{
+ "source": "mightier_amp (MIT) - lib/bluetooth/devices/effects/plug_pro",
+ "kinds": [
+  {
+   "id": "cmp",
+   "label": "Compressor",
+   "head_offset": 1,
+   "head_cc": 1,
+   "models": [
+    {
+     "index": 1,
+     "name": "Rose Comp",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 16,
+       "cc": 14,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Sustain",
+       "handle": "sustain",
+       "default": 50,
+       "offset": 15,
+       "cc": 13,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "name": "K Comp",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 16,
+       "cc": 14,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Sustain",
+       "handle": "sustain",
+       "default": 50,
+       "offset": 15,
+       "cc": 13,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Clipping",
+       "handle": "clipping",
+       "default": 50,
+       "offset": 17,
+       "cc": 15,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "Studio Comp",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 17,
+       "cc": 15,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Threshold",
+       "handle": "threshold",
+       "default": 50,
+       "offset": 15,
+       "cc": 13,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Ratio",
+       "handle": "ratio",
+       "default": 50,
+       "offset": 16,
+       "cc": 14,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Release",
+       "handle": "release",
+       "default": 50,
+       "offset": 18,
+       "cc": 16,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "efx",
+   "label": "EFX",
+   "head_offset": 2,
+   "head_cc": 2,
+   "models": [
+    {
+     "index": 1,
+     "name": "Distortion+",
+     "category": null,
+     "params": [
+      {
+       "name": "Output",
+       "handle": "output",
+       "default": 75,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Sensitivity",
+       "handle": "sensitivity",
+       "default": 80,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "name": "RC Boost",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 40,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 35,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 35,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 70,
+       "offset": 23,
+       "cc": 20,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "AC Boost",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 40,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 60,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 35,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 23,
+       "cc": 20,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 4,
+     "name": "Dist One",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Drive",
+       "handle": "drive",
+       "default": 40,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 55,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 5,
+     "name": "T Screamer",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 55,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Drive",
+       "handle": "drive",
+       "default": 60,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 60,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "name": "Blues Drive",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 40,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 65,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 50,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 7,
+     "name": "Morning Drive",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 50,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Drive",
+       "handle": "drive",
+       "default": 70,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 65,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 8,
+     "name": "Eat Dist",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 60,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Distortion",
+       "handle": "distortion",
+       "default": 65,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Filter",
+       "handle": "filter",
+       "default": 70,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 9,
+     "name": "Red Dirt",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Drive",
+       "handle": "drive",
+       "default": 65,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 50,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 10,
+     "name": "Crunch",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 25,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 45,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 50,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 11,
+     "name": "Muff Fuzz",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 40,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Sustain",
+       "handle": "sustain",
+       "default": 40,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 50,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 12,
+     "name": "Katana",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 45,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Boost",
+       "handle": "boost",
+       "default": 0,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "boostModePro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 13,
+     "name": "ST Singer",
+     "category": null,
+     "params": [
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 50,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Filter",
+       "handle": "filter",
+       "default": 40,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 14,
+     "name": "Touch Wah",
+     "category": null,
+     "params": [
+      {
+       "name": "Type",
+       "handle": "type",
+       "default": 1,
+       "offset": 20,
+       "cc": 17,
+       "formatter": "touchWahFormatterLiteMk2",
+       "master": false
+      },
+      {
+       "name": "Wow",
+       "handle": "wow",
+       "default": 35,
+       "offset": 21,
+       "cc": 18,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Sense",
+       "handle": "sense",
+       "default": 90,
+       "offset": 22,
+       "cc": 19,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 100,
+       "offset": 24,
+       "cc": 21,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Up/Down Switch",
+       "handle": "direction",
+       "default": 0,
+       "offset": 23,
+       "cc": 20,
+       "formatter": "touchWahDirectionFormatterPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "amp",
+   "label": "Amp",
+   "head_offset": 3,
+   "head_cc": 3,
+   "models": [
+    {
+     "index": 1,
+     "name": "Jazz Clean",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 65,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 70,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 65,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 55,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Bright",
+       "handle": "bright",
+       "default": 1,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "brightModePro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "name": "Deluxe Rvb",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 65,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 80,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 70,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 60,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "Bass Mate",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 60,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 85,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 60,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 70,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 55,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 100,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 4,
+     "name": "Tweedy",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 78,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 80,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 68,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 5,
+     "name": "Twin Reverb",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Bright",
+       "handle": "bright",
+       "default": 1,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "brightModePro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "name": "Hiwire",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 76,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 75,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 62,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 54,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 7,
+     "name": "Cali Crunch",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 60,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 92,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 42,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 59,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 66,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 49,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 8,
+     "name": "Class A15",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Cut",
+       "handle": "cut",
+       "default": 50,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 9,
+     "name": "Class A30",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 80,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 60,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 60,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Cut",
+       "handle": "cut",
+       "default": 40,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 10,
+     "name": "Plexi 100",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 71,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 66,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 60,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 62,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 53,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 67,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 11,
+     "name": "Plexi 45",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 26,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 53,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 60,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 62,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 53,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 67,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 12,
+     "name": "Brit 800",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 44,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 81,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 35,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 71,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 52,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 58,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 13,
+     "name": "1987x50",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 44,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 81,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 35,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 71,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 52,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 58,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 14,
+     "name": "Slo 100",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 44,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 81,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 35,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 71,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 52,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 58,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 15,
+     "name": "Fireman HBE",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 70,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 77,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 55,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 65,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 60,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 70,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 16,
+     "name": "Dual Rect",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 60,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 70,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 55,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 65,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 65,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 17,
+     "name": "DIE VH4",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 68,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 72,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 41,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 64,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 55,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 51,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 18,
+     "name": "Vibro King",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Bright",
+       "handle": "bright",
+       "default": 1,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "brightModePro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 19,
+     "name": "Budda",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Cut",
+       "handle": "cut",
+       "default": 50,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "name": "Mr. Z38",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 44,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 81,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 35,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 71,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 52,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Cut",
+       "handle": "cut",
+       "default": 58,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 21,
+     "name": "Super Rvb",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 65,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 70,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 65,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 55,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Bright",
+       "handle": "bright",
+       "default": 1,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "brightModePro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 22,
+     "name": "Brit Blues",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 50,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 23,
+     "name": "Match D30",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Cut",
+       "handle": "cut",
+       "default": 50,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 24,
+     "name": "Brit 2000",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 50,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 25,
+     "name": "Uber HiGain",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 50,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 50,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Presence",
+       "handle": "presence",
+       "default": 50,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 26,
+     "name": "AGL",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 61,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 89,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 72,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Mid Freq",
+       "handle": "mid_freq",
+       "default": 63,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 63,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 27,
+     "name": "MLD",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 70,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 91,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 59,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Mid Freq",
+       "handle": "mid_freq",
+       "default": 63,
+       "offset": 32,
+       "cc": 28,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 61,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 28,
+     "name": "Optima Air",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 72,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 100,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 29,
+     "name": "Stageman",
+     "category": null,
+     "params": [
+      {
+       "name": "Gain",
+       "handle": "gain",
+       "default": 60,
+       "offset": 27,
+       "cc": 23,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Master",
+       "handle": "master",
+       "default": 90,
+       "offset": 28,
+       "cc": 24,
+       "formatter": "percentageMPPro",
+       "master": true
+      },
+      {
+       "name": "Bass",
+       "handle": "bass",
+       "default": 50,
+       "offset": 29,
+       "cc": 25,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Middle",
+       "handle": "mid",
+       "default": 50,
+       "offset": 30,
+       "cc": 26,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Treble",
+       "handle": "treble",
+       "default": 50,
+       "offset": 31,
+       "cc": 27,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "eq",
+   "label": "EQ",
+   "head_offset": 4,
+   "head_cc": 4,
+   "models": [
+    {
+     "index": 1,
+     "name": "6-Band",
+     "category": null,
+     "params": [
+      {
+       "name": "100",
+       "handle": "eq_p1",
+       "default": 0,
+       "offset": 36,
+       "cc": 31,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "220",
+       "handle": "eq_p2",
+       "default": 0,
+       "offset": 37,
+       "cc": 32,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "500",
+       "handle": "eq_p3",
+       "default": 0,
+       "offset": 38,
+       "cc": 33,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "1.2K",
+       "handle": "eq_p4",
+       "default": 0,
+       "offset": 39,
+       "cc": 34,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "2.6K",
+       "handle": "eq_p5",
+       "default": 0,
+       "offset": 40,
+       "cc": 35,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "6.4K",
+       "handle": "eq_p6",
+       "default": 0,
+       "offset": 41,
+       "cc": 36,
+       "formatter": "decibelEQ",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "10-Band",
+     "category": null,
+     "params": [
+      {
+       "name": "Vol",
+       "handle": "eq_vol",
+       "default": 0,
+       "offset": 36,
+       "cc": 31,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "31",
+       "handle": "eq_b1",
+       "default": 0,
+       "offset": 37,
+       "cc": 32,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "62",
+       "handle": "eq_b2",
+       "default": 0,
+       "offset": 38,
+       "cc": 33,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "125",
+       "handle": "eq_b3",
+       "default": 0,
+       "offset": 39,
+       "cc": 34,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "250",
+       "handle": "eq_b4",
+       "default": 0,
+       "offset": 40,
+       "cc": 35,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "500",
+       "handle": "eq_b5",
+       "default": 0,
+       "offset": 41,
+       "cc": 36,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "1K",
+       "handle": "eq_b6",
+       "default": 0,
+       "offset": 42,
+       "cc": 37,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "2K",
+       "handle": "eq_b7",
+       "default": 0,
+       "offset": 43,
+       "cc": 38,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "4K",
+       "handle": "eq_b8",
+       "default": 0,
+       "offset": 44,
+       "cc": 39,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "8K",
+       "handle": "eq_b9",
+       "default": 0,
+       "offset": 45,
+       "cc": 40,
+       "formatter": "decibelEQ",
+       "master": false
+      },
+      {
+       "name": "16K",
+       "handle": "eq_b10",
+       "default": 0,
+       "offset": 46,
+       "cc": 41,
+       "formatter": "decibelEQ",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ng",
+   "label": "Noise Gate",
+   "head_offset": 5,
+   "head_cc": 5,
+   "models": [
+    {
+     "index": 1,
+     "name": "Noise Gate",
+     "category": null,
+     "params": [
+      {
+       "name": "Sensitivity",
+       "handle": "sensitivity",
+       "default": 50,
+       "offset": 49,
+       "cc": 43,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Decay",
+       "handle": "decay",
+       "default": 50,
+       "offset": 50,
+       "cc": 44,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mod",
+   "label": "Modulation",
+   "head_offset": 6,
+   "head_cc": 6,
+   "models": [
+    {
+     "index": 1,
+     "name": "CE-1",
+     "category": null,
+     "params": [
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 39,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Depth",
+       "handle": "depth",
+       "default": 60,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Intensity",
+       "handle": "intensity",
+       "default": 32,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "name": "CE-2",
+     "category": null,
+     "params": [
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 50,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Depth",
+       "handle": "depth",
+       "default": 50,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "ST Chorus",
+     "category": null,
+     "params": [
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 60,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Width",
+       "handle": "width",
+       "default": 36,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Intensity",
+       "handle": "intensity",
+       "default": 74,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 4,
+     "name": "Vibrato",
+     "category": null,
+     "params": [
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 56,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Depth",
+       "handle": "depth",
+       "default": 68,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 5,
+     "name": "Detune",
+     "category": null,
+     "params": [
+      {
+       "name": "Shift-L",
+       "handle": "shift_l",
+       "default": 54,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Shift-R",
+       "handle": "shift_r",
+       "default": 0,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Mix",
+       "handle": "mix",
+       "default": 80,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "name": "Flanger",
+     "category": null,
+     "params": [
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 59,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Width",
+       "handle": "width",
+       "default": 63,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 59,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Feedback",
+       "handle": "feedback",
+       "default": 63,
+       "offset": 57,
+       "cc": 50,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 7,
+     "name": "Phase 90",
+     "category": null,
+     "params": [
+      {
+       "name": "Speed",
+       "handle": "speed",
+       "default": 60,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 8,
+     "name": "Phase 100",
+     "category": null,
+     "params": [
+      {
+       "name": "Speed",
+       "handle": "speed",
+       "default": 39,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Intensity",
+       "handle": "intensity",
+       "default": 60,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 9,
+     "name": "S.C.F.",
+     "category": null,
+     "params": [
+      {
+       "name": "Speed",
+       "handle": "speed",
+       "default": 60,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Width",
+       "handle": "width",
+       "default": 70,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Intensity",
+       "handle": "intensity",
+       "default": 60,
+       "offset": 57,
+       "cc": 50,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Mode",
+       "handle": "mode",
+       "default": 1,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "scfMode",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 10,
+     "name": "U-Vibe",
+     "category": null,
+     "params": [
+      {
+       "name": "Speed",
+       "handle": "speed",
+       "default": 50,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Volume",
+       "handle": "volume",
+       "default": 80,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Intensity",
+       "handle": "intensity",
+       "default": 80,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Mode",
+       "handle": "mode",
+       "default": 0,
+       "offset": 57,
+       "cc": 50,
+       "formatter": "vibeModePro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 11,
+     "name": "Tremolo",
+     "category": null,
+     "params": [
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 70,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Depth",
+       "handle": "depth",
+       "default": 15,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 12,
+     "name": "Rotary",
+     "category": null,
+     "params": [
+      {
+       "name": "Speed",
+       "handle": "speed",
+       "default": 50,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Balance",
+       "handle": "balance",
+       "default": 50,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 13,
+     "name": "SCH-1",
+     "category": null,
+     "params": [
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 30,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Depth",
+       "handle": "depth",
+       "default": 70,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 60,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 14,
+     "name": "Mono Octave",
+     "category": null,
+     "params": [
+      {
+       "name": "Sub",
+       "handle": "sub",
+       "default": 50,
+       "offset": 54,
+       "cc": 47,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Dry",
+       "handle": "dry",
+       "default": 50,
+       "offset": 55,
+       "cc": 48,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Up",
+       "handle": "up",
+       "default": 50,
+       "offset": 56,
+       "cc": 49,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dly",
+   "label": "Delay",
+   "head_offset": 7,
+   "head_cc": 7,
+   "models": [
+    {
+     "index": 1,
+     "name": "Analog",
+     "category": null,
+     "params": [
+      {
+       "name": "Intensity",
+       "handle": "intensity",
+       "default": 52,
+       "offset": 63,
+       "cc": 55,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Time",
+       "handle": "echo",
+       "default": 45,
+       "offset": 62,
+       "cc": 54,
+       "formatter": "tempoProAnalog",
+       "master": false
+      },
+      {
+       "name": "Rate",
+       "handle": "rate",
+       "default": 34,
+       "offset": 61,
+       "cc": 53,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "name": "Digital Delay",
+     "category": null,
+     "params": [
+      {
+       "name": "E.Level",
+       "handle": "level",
+       "default": 49,
+       "offset": 61,
+       "cc": 53,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Time",
+       "handle": "time",
+       "default": 48,
+       "offset": 63,
+       "cc": 55,
+       "formatter": "tempoPro",
+       "master": false
+      },
+      {
+       "name": "Feedback",
+       "handle": "feedback",
+       "default": 68,
+       "offset": 62,
+       "cc": 54,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "Modulation",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 68,
+       "offset": 62,
+       "cc": 54,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Time",
+       "handle": "time",
+       "default": 49,
+       "offset": 61,
+       "cc": 53,
+       "formatter": "tempoProMod",
+       "master": false
+      },
+      {
+       "name": "Repeat",
+       "handle": "repeat",
+       "default": 48,
+       "offset": 64,
+       "cc": 56,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Mod",
+       "handle": "mod",
+       "default": 68,
+       "offset": 63,
+       "cc": 55,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 4,
+     "name": "Tape Echo",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 43,
+       "offset": 62,
+       "cc": 54,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Time",
+       "handle": "time",
+       "default": 61,
+       "offset": 61,
+       "cc": 53,
+       "formatter": "tempoProTapeEcho",
+       "master": false
+      },
+      {
+       "name": "Repeat",
+       "handle": "repeat",
+       "default": 56,
+       "offset": 63,
+       "cc": 55,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 5,
+     "name": "Pan Delay",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 45,
+       "offset": 63,
+       "cc": 55,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Time",
+       "handle": "time",
+       "default": 50,
+       "offset": 61,
+       "cc": 53,
+       "formatter": "tempoPro",
+       "master": false
+      },
+      {
+       "name": "Repeat",
+       "handle": "repeat",
+       "default": 50,
+       "offset": 62,
+       "cc": 54,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "name": "Phi Delay",
+     "category": null,
+     "params": [
+      {
+       "name": "Time",
+       "handle": "time",
+       "default": 50,
+       "offset": 61,
+       "cc": 53,
+       "formatter": "tempoPro",
+       "master": false
+      },
+      {
+       "name": "Repeat",
+       "handle": "repeat",
+       "default": 50,
+       "offset": 62,
+       "cc": 54,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Mix",
+       "handle": "level",
+       "default": 45,
+       "offset": 63,
+       "cc": 55,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rvb",
+   "label": "Reverb",
+   "head_offset": 8,
+   "head_cc": 8,
+   "models": [
+    {
+     "index": 1,
+     "name": "Room",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 72,
+       "cc": 63,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Decay",
+       "handle": "decay",
+       "default": 50,
+       "offset": 70,
+       "cc": 61,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Tone",
+       "handle": "tone",
+       "default": 50,
+       "offset": 71,
+       "cc": 62,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "name": "Hall",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 73,
+       "cc": 64,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Decay",
+       "handle": "decay",
+       "default": 50,
+       "offset": 70,
+       "cc": 61,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Pre Delay",
+       "handle": "predelay",
+       "default": 50,
+       "offset": 71,
+       "cc": 62,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Liveliness",
+       "handle": "liveliness",
+       "default": 50,
+       "offset": 72,
+       "cc": 63,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "Plate",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 71,
+       "cc": 62,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Decay",
+       "handle": "decay",
+       "default": 50,
+       "offset": 70,
+       "cc": 61,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 4,
+     "name": "Spring",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 50,
+       "offset": 71,
+       "cc": 62,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Decay",
+       "handle": "decay",
+       "default": 32,
+       "offset": 70,
+       "cc": 61,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 5,
+     "name": "Shimmer",
+     "category": null,
+     "params": [
+      {
+       "name": "Mix",
+       "handle": "mix",
+       "default": 50,
+       "offset": 70,
+       "cc": 61,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Decay",
+       "handle": "decay",
+       "default": 50,
+       "offset": 71,
+       "cc": 62,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Shimmer",
+       "handle": "shimmer",
+       "default": 50,
+       "offset": 72,
+       "cc": 63,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "name": "Damp",
+     "category": null,
+     "params": [
+      {
+       "name": "Mix",
+       "handle": "mix",
+       "default": 50,
+       "offset": 70,
+       "cc": 61,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Depth",
+       "handle": "depth",
+       "default": 50,
+       "offset": 71,
+       "cc": 62,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cab",
+   "label": "Cabinet",
+   "head_offset": 9,
+   "head_cc": 9,
+   "models": [
+    {
+     "index": 1,
+     "name": "JZ120",
+     "category": "Electric IR",
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "name": "DR112",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "name": "TR212",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 4,
+     "name": "HIWIRE412",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 5,
+     "name": "CALI 112",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "name": "A112",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 7,
+     "name": "GB412",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 8,
+     "name": "M1960AX",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 9,
+     "name": "M1960AV",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 10,
+     "name": "M1960TV",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 11,
+     "name": "SLO412",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 12,
+     "name": "FIREMAN 412",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 13,
+     "name": "RECT 412",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 14,
+     "name": "DIE412",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 15,
+     "name": "MATCH212",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 16,
+     "name": "UBER412",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 17,
+     "name": "BS410",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 18,
+     "name": "A212",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 19,
+     "name": "M1960AHW",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "name": "M1936",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 21,
+     "name": "BUDDA112",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 22,
+     "name": "Z212",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 23,
+     "name": "SUPERVERB410",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 24,
+     "name": "VIBROKING310",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 25,
+     "name": "AGL_DB810",
+     "category": "Bass IR",
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 26,
+     "name": "AMP_SV212",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 27,
+     "name": "AMP_SV410",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 28,
+     "name": "AMP_SV810",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 29,
+     "name": "BASSGUY410",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 30,
+     "name": "EDEN410",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 31,
+     "name": "MKB410",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 32,
+     "name": "G-HBIRD",
+     "category": "Acoustic IR",
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 33,
+     "name": "G-J15",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    },
+    {
+     "index": 34,
+     "name": "M-D45",
+     "category": null,
+     "params": [
+      {
+       "name": "Level",
+       "handle": "level",
+       "default": 0,
+       "offset": 78,
+       "cc": 68,
+       "formatter": "decibelMPPro",
+       "master": false
+      },
+      {
+       "name": "Low Cut",
+       "handle": "lowcut",
+       "default": 20,
+       "offset": 79,
+       "cc": 69,
+       "formatter": "lowFreqFormatter",
+       "master": false
+      },
+      {
+       "name": "High Cut",
+       "handle": "hicut",
+       "default": 100,
+       "offset": 80,
+       "cc": 70,
+       "formatter": "highFreqFormatter",
+       "master": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wah",
+   "label": "Wah",
+   "head_offset": 0,
+   "head_cc": 0,
+   "models": [
+    {
+     "index": 1,
+     "name": "Wah",
+     "category": null,
+     "params": [
+      {
+       "name": "Param1",
+       "handle": "param1",
+       "default": 50,
+       "offset": 12,
+       "cc": null,
+       "formatter": "percentageMPPro",
+       "master": false
+      },
+      {
+       "name": "Param2",
+       "handle": "param2",
+       "default": 50,
+       "offset": 13,
+       "cc": null,
+       "formatter": "percentageMPPro",
+       "master": false
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
