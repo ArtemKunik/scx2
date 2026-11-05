@@ -76,6 +76,9 @@ pub(super) fn show(app: &mut App, ctx: &egui::Context, art: &Art) {
     // shifts the amp or the board underneath.
     app.effect_editor(ctx, art);
 
+    app.store_window(ctx);
+    app.rename_window(ctx);
+    app.midi_window(ctx);
     drop_overlay(ctx);
 }
 
