@@ -1,8 +1,11 @@
 //! The preset library and the connection status under it.
 
-use eframe::egui::{self, Align2, Color32, CursorIcon, Margin, Pos2, Sense, Ui, Vec2};
+use eframe::egui::{
+    self, Align, Align2, Color32, CursorIcon, Layout, Margin, Pos2, Sense, Ui, Vec2,
+};
 
 use super::paint::elided;
+use super::store::StoreMode;
 use super::theme::*;
 use super::toolbar::{tool_button, ButtonKind};
 use super::App;
@@ -66,6 +69,10 @@ impl App {
                 let selected = self.selected;
                 let mut clicked = None;
                 let mut rename = None;
+                let mut import = false;
+                let mut save_clean = false;
+                let mut save_voice = false;
+                let mut save_effects = false;
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -83,6 +90,38 @@ impl App {
                                         .font(semibold(11.5))
                                         .color(TEXT_3),
                                 );
+                                if *title == "Live" {
+                                    if section_action(
+                                        ui,
+                                        "Import…",
+                                        "Copy modules from a preset into the live buffer",
+                                    ) {
+                                        import = true;
+                                    }
+                                    if section_action(
+                                        ui,
+                                        "Save CH1…",
+                                        "Save channel 1 into the amp's Clean Channel slot",
+                                    ) {
+                                        save_clean = true;
+                                    }
+                                } else if *title == "Amp Presets" {
+                                    if section_action(
+                                        ui,
+                                        "Save voice…",
+                                        "Save the amp, cabinet and stomp into a voice slot",
+                                    ) {
+                                        save_voice = true;
+                                    }
+                                } else if *title == "FX Presets"
+                                    && section_action(
+                                        ui,
+                                        "Save effects…",
+                                        "Save mod, delay and reverb into an FX preset",
+                                    )
+                                {
+                                    save_effects = true;
+                                }
                             });
                             ui.add_space(4.0);
                             for row in rows {
@@ -107,6 +146,18 @@ impl App {
                 }
                 if let Some((bank, index)) = rename {
                     self.open_rename_dialog(bank, index);
+                }
+                if import {
+                    self.open_import_dialog();
+                }
+                if save_clean {
+                    self.open_sub_preset(StoreMode::Clean);
+                }
+                if save_voice {
+                    self.open_sub_preset(StoreMode::Voice);
+                }
+                if save_effects {
+                    self.open_sub_preset(StoreMode::Effects);
                 }
             });
     }
@@ -203,4 +254,13 @@ fn subtitle(preset: &protocol::Preset) -> String {
         })
         .collect();
     parts.join(" · ")
+}
+
+/// A small action button on the right of a sidebar section header.
+fn section_action(ui: &mut Ui, label: &str, tip: &str) -> bool {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.add_space(8.0);
+        ui.small_button(label).on_hover_text(tip).clicked()
+    })
+    .inner
 }

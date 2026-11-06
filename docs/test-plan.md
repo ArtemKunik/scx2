@@ -204,6 +204,72 @@ The frame is the verified one; this checklist covers the dialog around it.
 6. Disconnect and repeat: both frames must appear in the status bar as a dry
    run, and nothing is written.
 
+### Restore from the editor (M1.3)
+
+1. Open **Restore…** and pick a backup. The dialog must show the source device,
+   the amp/FX preset counts and every target slot under **Will write**.
+2. Try each scope: all stored, amp only, FX only, and one preset from the
+   combo box. The block and slot counts must follow the choice.
+3. Confirm. The **Back up and restore** button must open a file dialog first;
+   cancelling it must leave the amp untouched.
+4. Watch the progress bar: blocks must advance, and **Cancel restore** must stop
+   between blocks. The status must name how many blocks were written and list
+   the slots that no longer match.
+5. Restore a full backup and let it finish. The status must read
+   `re-dump matches the backup`, and the amp's front-panel recall must load the
+   restored presets with the right names.
+6. Restore only the FX bank and confirm the amp presets are unchanged.
+7. Power-cycle and confirm the restored slots survived.
+
+### Import modules from a preset (M3.1)
+
+1. On the Live Buffer, click **Import…** in the sidebar's Live header. Pick a
+   `.fuse` preset, then a JSON backup with several presets: the source combo
+   must list every preset in the file.
+2. Tick only **Reverb** and import. The status bar must name the reverb, and a
+   `scx2 dump` before/after must show only the reverb block changed.
+3. Import only **Amplifier**: the voice, cabinet and advanced amp must follow,
+   while stomp/mod/delay/reverb stay byte-identical.
+4. Pick a source preset with no stomp and tick **Stomp**: the live stomp must
+   be cleared.
+5. Open a file with an unknown model: the row must say "unknown model" and be
+   unticked; ticking it must copy the raw id.
+6. Undo the import: every block must return to its previous bytes.
+7. Repeat offline: the import must apply to the local live buffer and survive
+   **Save As**.
+
+### Save effects / voice / CH1 (M3.2)
+
+1. With effects loaded on the Live Buffer, click **Save effects…** in the FX
+   Presets header. The bank must be fixed to FX, the grid limited to slots
+   0–15, and the dialog must name the modules it writes (mod, delay, reverb).
+2. Save to a slot, let the read-back finish, then `scx2 dump` and confirm the
+   amp bank is byte-identical to before.
+3. Click **Save voice…** in the Amp Presets header. The grid must stop at slot
+   15 (slot 16 is the clean channel). Save, then confirm the FX bank is
+   unchanged.
+4. Switch the amp to channel 2 and open **Save CH1…**: the dialog must warn and
+   leave Save disabled. Switch to channel 1: the target must be amp 16
+   (`Clean Channel`) and Save must enable.
+5. Save CH1, let the read-back finish, and confirm the clean channel survives a
+   power cycle.
+6. Offline, all three dialogs must print their frames as dry runs.
+
+### USB Gain (M4.1)
+
+1. Connect the amp and open **Parameters → + → Device → USB Gain…**. The
+   dialog must show the value the amp reports.
+2. Set a distinct value (say 64) and write. The status must read
+   `USB gain 64 (25%) · read-back matches`.
+3. Re-dump and confirm the misc block still holds that value, with every other
+   payload byte unchanged.
+4. Record over USB at two gain settings: the capture level must follow.
+5. Reconnect or power-cycle: the value must still be there.
+6. Disconnect and repeat: the status must show the dry-run frames, and nothing
+   is written.
+7. If the amp ignores the block write, capture the FUSE interaction and adjust
+   the direction/execute bytes before shipping.
+
 ### MIDI foot controller (M8.1)
 
 1. Connect a class-compliant MIDI controller, open **MIDI**, and confirm it is

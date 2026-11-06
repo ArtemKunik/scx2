@@ -8,12 +8,13 @@ protocol over USB. This project talks to it directly.
 
 > **Status: read and write verified on hardware** (Super Champ X2, firmware
 > `May 30 2013`). Dumping, polling, live parameter writes, effect editing,
-> `.fuse` import/export, **store** and **rename** work, and a saved slot
-> survives a power cycle. Both also work from the editor, which reads the slot
-> back after each write. Recall is
-> read-only: the SCX2 has no host preset-load command, so the front-panel knob
-> is the only way to load a slot. Writes stay dry-run unless you pass `--yes`.
-> The decoder is also covered by tests against a real FUSE capture.
+> `.fuse` import/export, **store**, **rename** and **restore** work, and a saved
+> slot survives a power cycle. Store and rename also work from the editor, which
+> reads the slot back after each write; a restore re-dumps and compares every
+> slot with the file. Recall is read-only: the SCX2 has no host preset-load
+> command, so the front-panel knob is the only way to load a slot. Writes stay
+> dry-run unless you pass `--yes`. The decoder is also covered by tests against
+> a real FUSE capture.
 > See [docs/test-plan.md](docs/test-plan.md).
 
 ## Commands
@@ -105,7 +106,7 @@ so both can be changed in one visit. Dragging the Voice knob still sweeps
 through the voices.
 
 The toolbar has **Save to Amp…**, **Open…**, **Save As…**, **Save Backup**,
-**Undo**, **Redo** and **Revert**, with Ctrl+O / Ctrl+S / Ctrl+Z /
+**Restore…**, **Undo**, **Redo** and **Revert**, with Ctrl+O / Ctrl+S / Ctrl+Z /
 Ctrl+Shift+Z shortcuts. A `●` in the title means the current dump has unsaved
 changes. **Save to Amp…** writes the live buffer into a bank/slot with FUSE's
 verified save frame: it shows the name the amp will store, warns when it is
@@ -114,9 +115,24 @@ and reads the slot back afterwards, comparing every payload byte and the name.
 Right-click a stored preset in the sidebar to **Rename…** it: only the `0x04`
 name block and an execute frame are written, and the read-back checks that no
 other byte moved.
+**Restore…** writes a JSON backup back to the amp. It lists every slot it will
+replace, saves the current amp state to a backup first, then writes block by
+block with a progress bar and a cancel that stops between blocks; afterwards it
+re-dumps and compares every restored slot with the backup. The backup's live
+buffer is never written.
 `Open` and the drag target accept both JSON backups and Fender FUSE `.fuse`
 files; `Save As` writes JSON for the whole dump, or `.fuse` for the selected
 preset.
+**Import…** in the sidebar's Live header copies selected modules — amplifier,
+stomp, modulation, delay, reverb — from a `.fuse` preset or a backup into the
+live buffer. Only the ticked modules move; every other block stays
+byte-identical, and an unknown model is shown and left unticked until you
+choose it.
+**Save effects…**, **Save voice…** and **Save CH1…** in the sidebar headers are
+FUSE's sub-preset dialogs: bank 2 (mod/delay/reverb), bank 1 voices 0–15
+(amp/cabinet/stomp), and the Clean Channel slot (amp 16, only when channel 1 is
+selected). They share the Save-to-Amp dialog and read-back, which compares only
+the blocks the target bank stores.
 
 **Tuner** opens a polyphonic guitar tuner fed by the amp's USB audio output.
 Click the button in the toolbar and strum: all six strings of standard tuning are
@@ -165,7 +181,10 @@ The `+` on the panel lists the front-panel set and, below it, the parameters onl
 control can reach (presence, resonance, master, bias, gate, sag, bright...).
 FUSE's own Super Champ X2 model table names most of them; the few that are
 still guesses say so in their hint. **Cabinet** is not a knob: it is chosen
-together with the voice in the amp & speaker picker. Every knob, hidden or not,
+together with the voice in the amp & speaker picker. The menu's **Device**
+section holds **USB Gain…**, the amp's USB recording level (raw 0–255, shown
+with its percentage): a device setting, written on its own and read back from
+the misc block. Every knob, hidden or not,
 can be removed.
 
 The knobs stay in sync with the amp. Turning a knob on the amp moves it on
@@ -207,15 +226,31 @@ The amp's raw HID node (`/dev/hidraw*`) is root-only until udev is told
 otherwise. Install the rule once, then replug the amp:
 
 ```console
+sudo packaging/udev/install.sh
+scx2 scan
+```
+
+The script installs `70-scx2.rules`, removes the obsolete `99-scx2.rules` that
+older revisions used, reloads udev and applies the ACL to the current nodes.
+The manual equivalent is:
+
+```console
 sudo cp packaging/udev/70-scx2.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger --action=add --subsystem-match=hidraw
 scx2 scan
 ```
 
+The rule number matters. `uaccess` is applied by `73-seat-late.rules`, so a
+rule numbered `99` adds the tag too late on a normal plug; that is why the old
+`99-scx2.rules` only worked after a manual `--action=add`. Keep the rule below
+73 (`70-scx2.rules` is the shipped name).
+
 Use `--action=add`: a plain `udevadm trigger` sends `change` events, and udev
 deliberately keeps the existing permissions for those, so the ACL never appears.
-Replugging the amp works too.
+Replugging the amp works too. The editor also retries a permission-denied open
+for two seconds, so starting it in the same moment as the plug does not drop it
+into the demo capture.
 
 If `scx2 scan --all` lists nothing at all, the machine is not exposing any
 `/dev/hidraw*` nodes (`ls /dev/hidraw*`) — common in VMs without USB

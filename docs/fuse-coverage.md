@@ -20,8 +20,8 @@ only, **missing** = not in `scx2`, **blocked** = the SCX2/protocol cannot do it,
 | --- | --- | --- |
 | Amp voice/model selection | yes | Fourteen SCX2 voices, model id follows the voice. |
 | Cabinet simulation | yes | FUSE's `Cab` at amp offset 49; choose it with the voice in the amp/speaker picker. |
-| Advanced amp controls | partial | Gain 2, Master, Presence, Resonance, gate, bias, sag and bright are there. **USB Gain** is not. |
-| USB Gain | missing | FUSE's SCX2 advanced panel has a USB GAIN knob. It lives in the `0x0D` misc block at offset 16. |
+| Advanced amp controls | yes | Gain 2, Master, Presence, Resonance, gate, bias, sag, bright and **USB Gain** (device setting). |
+| USB Gain | yes | **+ → Device → USB Gain…**: read from the `0x0D` misc block at offset 16, written as a block + execute, read back and compared byte for byte. |
 | Effect model selection | yes | Stomp, modulation, delay and reverb slots; click a slot for its focused editor. |
 | Effect parameters | yes | Big labelled controls per parameter, plus all 32 raw bytes with FUSE names. |
 | Effect bypass | yes | Verified `19 c3` frame; the model and settings stay loaded. |
@@ -29,7 +29,7 @@ only, **missing** = not in `scx2`, **blocked** = the SCX2/protocol cannot do it,
 | Signal-chain reordering | n/a | The SCX2 has four fixed, typed effect slots. FUSE's orderable-chain UI is for other products. |
 | Undo / redo | yes | Whole-dump snapshots. |
 | Open/save `.fuse` | yes | Whole-preset XML import/export. |
-| Partial import from another preset | missing | FUSE's `IMPORT` can take selected amp/effect modules from another preset; `scx2` replaces the whole live buffer. |
+| Partial import from another preset | yes | **Import…** in the sidebar takes a `.fuse`/backup preset and copies only the ticked amp/stomp/mod/delay/reverb blocks into the live buffer; unselected blocks stay untouched. Unknown models are shown and left unticked. |
 | Preset metadata | missing | FUSE has description, tags, genres, author, rating and comments. `scx2` only keeps the 32-byte name. |
 | Amp theme / visual skin | missing | `scx2` picks a period look from the voice; FUSE had an `Amp Theme` menu item. |
 
@@ -43,12 +43,12 @@ only, **missing** = not in `scx2`, **blocked** = the SCX2/protocol cannot do it,
 | Save a preset file | yes | Save As writes JSON or `.fuse`. |
 | Save the live buffer to an amp slot | yes | `scx2 store` is the reference and is verified; the editor's **Save to Amp…** sends the same frame, warns before replacing a named slot, offers a `.fuse` backup and checks the read-back. |
 | Rename a stored preset | yes | `scx2 rename` is the reference; right-click a stored preset in the editor and choose **Rename…**. Only the name block is written, and the other bytes are compared afterwards. |
-| Save effects / voice sub-presets | partial | Storing to bank 2 / bank 1 works from the CLI. FUSE's SAVE EFFECTS, SAVE CH2 VOICE and SAVE CH1 dialogs are not in the editor. |
+| Save effects / voice sub-presets | yes | Sidebar actions: **Save effects…** (bank 2), **Save voice…** (bank 1 voices 0–15), **Save CH1…** (bank 1 slot 16, Clean Channel, only when channel 1 is selected). |
 | Delete / overwrite a preset | partial | Storing overwrites a slot. FUSE itself says amp presets cannot be deleted, only overwritten. |
 | Preset browser | missing | FUSE filters PC vs. amp presets, browses previous/next, searches and sorts. `scx2` lists the current dump only. |
 | Preset info dialog | missing | No description/tags/genres/author editing. |
 | Backup | partial | `dump` / Save Backup writes a whole-dump JSON. No description, backup list or single-preset selection in the UI. |
-| Restore | partial | `scx2 restore` writes a backup back to the amp. The editor can open a backup but does not restore it to the amp. |
+| Restore | yes | `scx2 restore` is the reference; **Restore…** in the editor takes a backup first, writes block by block with progress and cancel, and compares the re-dump with the backup. The backup's live buffer is not written. |
 | Factory restore | missing | FUSE can reset the amp's presets/device state to factory defaults. |
 | Recall a stored preset from the host | blocked | The SCX2 has no host recall command; the front-panel knob is the only way. |
 
@@ -61,7 +61,7 @@ only, **missing** = not in `scx2`, **blocked** = the SCX2/protocol cannot do it,
 | Effect bypass | yes | Verified fast frame. |
 | Firmware update | missing | `docs/firmware.md` documents the update file and boot mode, but `scx2` cannot enter boot mode or flash. |
 | Factory restore | missing | Not implemented. |
-| Audio Control Panel | partial | No USB gain control. FUSE's SCX2 advanced panel exposes USB GAIN; the rest of the menu is mostly OS audio setup. |
+| Audio Control Panel | partial | USB gain is exposed from the panel; the rest of FUSE's menu is mostly OS audio setup, so it stays in the OS. |
 | Amp-native tuner / mute | missing | FUSE drives the amp's own tuner and mute. `scx2` detects pitch from the USB audio input instead. |
 | Firmware version display | yes | The handshake banner shows the build string. |
 | About / check for updates | missing | Minor; FUSE had both. |
@@ -84,15 +84,14 @@ only, **missing** = not in `scx2`, **blocked** = the SCX2/protocol cannot do it,
 
 The largest remaining gaps are librarian/device operations, not sound editing:
 
-1. **Save-to-amp, rename and restore in the editor.** The protocol is already
-   verified; this is mostly wiring `store`, `rename` and `restore` into the UI.
+1. **Save-to-amp, rename and restore in the editor.** Done: the verified
+   frames are wired into the toolbar and sidebar, each with a read-back check.
 2. **Preset browser and new/duplicate/overwrite.** Add PC-preset browsing,
    search/filter, previous/next and a "New Preset" action.
-3. **Partial import and sub-presets.** Let a `.fuse` or another preset
-   contribute only selected amp/effect modules, and expose SAVE EFFECTS /
-   SAVE VOICE like FUSE's SCX2 dialogs.
-4. **USB Gain.** Read and write the `0x0D` misc block at offset 16 and add a
-   knob to the advanced amp panel.
+3. **Partial import and sub-presets.** Done: the import dialog and the three
+   save dialogs (effects, voice, CH1).
+4. **USB Gain.** Done: the misc block's offset 16 is read, written and checked
+   from the panel; one hardware check remains.
 5. **Preset metadata / local library.** Description, tags, genres, author and a
    searchable folder of presets.
 6. **Factory restore and firmware update.** Both need boot-mode work and are
