@@ -1,0 +1,70 @@
+# Hermes flow gate for a consumer repository.
+#
+# Two levels:
+#   * config check  - always runs, no Hermes binary needed
+#   * runtime check - runs when `hermes` is on PATH (self-hosted agent) and
+#                     verifies doctor + a real context call on this repo
+#
+# Wire it as a build-validation policy so a PR cannot merge without it:
+#
+#   az pipelines create --name hermes-flow --repository <repo> \
+#     --repository-type tfsgit --yaml-path .azure-pipelines/hermes-flow.yml \
+#     --branch main
+#   az repos policy build create --blocking true --enabled true \
+#     --repository-id <repo-id> --build-definition-id <pipeline-id> \
+#     --display-name "Hermes flow" --queue-on-source-update-only true \
+#     --manual-queue-only false --valid-duration 720
+
+trigger: none
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.12"
+
+  - bash: |
+      set -euo pipefail
+      test -f .opencode/plugins/hermes-flow.ts || {
+        echo "##vso[task.logissue type=error]missing .opencode/plugins/hermes-flow.ts"
+        exit 1
+      }
+      python3 - <<'PY'
+      import json, pathlib, sys
+      cfg = pathlib.Path("opencode.json")
+      if not cfg.exists():
+          sys.exit("missing opencode.json (needs an mcp.hermes entry)")
+      try:
+          data = json.loads(cfg.read_text(encoding="utf-8-sig"))
+          ok = "hermes" in data.get("mcp", {})
+      except json.JSONDecodeError:
+          ok = '"hermes"' in cfg.read_text(errors="replace")
+      if not ok:
+          sys.exit("opencode.json has no mcp.hermes entry")
+      notes = [p for p in (pathlib.Path("AGENTS.md"), pathlib.Path("CLAUDE.md")) if p.exists()]
+      if not any("hermes_context" in p.read_text(errors="replace").lower() for p in notes):
+          sys.exit("AGENTS.md/CLAUDE.md does not mention hermes_context")
+      print("hermes flow config: ok")
+      PY
+    displayName: Hermes flow config
+
+  - bash: |
+      set -euo pipefail
+      if ! command -v hermes >/dev/null; then
+        echo "##vso[task.logissue type=warning]hermes not on PATH; runtime check skipped"
+        exit 0
+      fi
+      hermes index >/dev/null
+      hermes doctor
+      hermes context "what is this repository" --budget 600 \
+        | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["nodes"], "empty context pack"; print("context nodes:", len(d["nodes"]), "used:", d["used_tokens"], "baseline:", d["baseline_tokens"])'
+    displayName: Hermes runtime check (doctor + context)

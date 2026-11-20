@@ -7,3 +7,10 @@ after*.json
 target-test/
 __pycache__/
 *.pyc
+
+# Hermes local index (redo with `hermes index`)
+.hermes.db
+.hermes.db-*
+.hermes.pid
+.hermes.index.lock
+

@@ -1,0 +1,12 @@
+{
+    "mcp": {
+        "hermes": {
+            "type": "local",
+            "command": [
+                "hermes",
+                "--stdio"
+            ],
+            "enabled": true
+        }
+    }
+}
