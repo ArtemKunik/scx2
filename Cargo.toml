@@ -1,6 +1,6 @@
 [package]
 name = "scx2"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Open-source preset editor / librarian for the Fender Super Champ X2"
 license = "MIT"
