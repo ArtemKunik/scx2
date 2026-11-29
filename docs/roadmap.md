@@ -443,9 +443,11 @@ input and sends the verified `19 c3 <family> <state> <slot>` bypass frame.
 Follow per effect) and `scx2 midi` runs the same mapping headlessly. Settings
 live in `midi.json` under the platform config directory.
 
-**Protocol:** no new device work. The bypass frame is already verified for the
-reverb family; the stomp, mod and delay families use the same shape and still
-need a hardware check.
+**Protocol:** no new device work. The editor bypasses a stomp, mod or delay by
+writing its block with offset 22 set, because FUSE's `19 c3` frame made no
+difference for those three families (2026-11-29); the reverb family still uses
+the frame. `scx2 midi` sends the frame, so the families it does not cover need
+the block-write path too before MIDI on/off is complete.
 
 **Limits to document, not hide:**
 

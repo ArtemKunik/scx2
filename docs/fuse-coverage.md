@@ -24,7 +24,7 @@ only, **missing** = not in `scx2`, **blocked** = the SCX2/protocol cannot do it,
 | USB Gain | yes | **+ → Device → USB Gain…**: read from the `0x0D` misc block at offset 16, written as a block + execute, read back and compared byte for byte. |
 | Effect model selection | yes | Stomp, modulation, delay and reverb slots; click a slot for its focused editor. |
 | Effect parameters | yes | Big labelled controls per parameter, plus all 32 raw bytes with FUSE names. |
-| Effect bypass | yes | Verified `19 c3` frame; the model and settings stay loaded. |
+| Effect bypass | yes | Block offset 22 (FUSE's `BypassState`) in a block write; the model and settings stay loaded. FUSE's fast `19 c3` frame is verified for reverb only. |
 | Effect defaults / reset | yes | Loading a model writes its defaults; reset restores them. |
 | Signal-chain reordering | n/a | The SCX2 has four fixed, typed effect slots. FUSE's orderable-chain UI is for other products. |
 | Undo / redo | yes | Whole-dump snapshots. |

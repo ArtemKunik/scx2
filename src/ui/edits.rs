@@ -209,15 +209,20 @@ impl App {
         let mut blocks = BTreeSet::new();
         let mut bypasses = BTreeMap::new();
         for change in &changes {
-            // Bypass has its own verified, instant frame and does not need an
-            // execute. A block write already carries offset 22, so skip the
-            // separate frame when that block is going out anyway.
+            // Bypass sits in the block payload (offset 22), so the block write
+            // below carries it. FUSE's fast frame is verified for the reverb
+            // family only; for stomp, mod and delay it does not reach the DSP,
+            // so those go out as the same block write every effect edit uses.
             if change.kind.has_slot() && change.offset == protocol::OFF_BYPASS {
-                let slot = live
-                    .block(change.kind)
-                    .and_then(|block| block.slot())
-                    .unwrap_or(0);
-                bypasses.insert(change.kind.code(), (change.kind, slot, change.after != 0));
+                if change.kind == Kind::Reverb {
+                    let slot = live
+                        .block(change.kind)
+                        .and_then(|block| block.slot())
+                        .unwrap_or(0);
+                    bypasses.insert(change.kind.code(), (change.kind, slot, change.after != 0));
+                } else {
+                    blocks.insert(change.kind.code());
+                }
                 continue;
             }
             // Parameters the amp drives through direct control ignore block
@@ -253,6 +258,22 @@ impl App {
                         (Kind::Amp.code(), offset),
                         PendingLive {
                             value: amp.byte(offset),
+                            seen,
+                        },
+                    );
+                }
+            }
+            // The bypass byte is an effect byte, so hold the one we just sent
+            // the same way. Without this a refused toggle would silently flip
+            // the pill back on the next dump instead of saying the amp did not
+            // keep it.
+            let seen = Instant::now();
+            for change in &changes {
+                if change.kind.has_slot() && change.offset == protocol::OFF_BYPASS {
+                    self.pending_live.insert(
+                        (change.kind.code(), change.offset),
+                        PendingLive {
+                            value: change.after,
                             seen,
                         },
                     );

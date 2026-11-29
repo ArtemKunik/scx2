@@ -490,6 +490,40 @@ mod tests {
     }
 
     #[test]
+    fn a_bypass_the_amp_rejects_is_reported() {
+        let mut app = live_app(0x40);
+        // The pill was switched to BYPASSED and sent as a block write; the amp
+        // reports the effect still on, which used to flip the pill back without
+        // a word.
+        for dump in [&mut app.dump, &mut app.original] {
+            if let Some(block) = dump
+                .get_mut(BANK_LIVE, 0)
+                .and_then(|preset| preset.ensure_block(Kind::Stomp))
+            {
+                block.set_byte(protocol::OFF_BYPASS, 1);
+            }
+        }
+        app.pending_live.insert(
+            (Kind::Stomp.code(), protocol::OFF_BYPASS),
+            crate::ui::app::PendingLive {
+                value: 1,
+                seen: Instant::now() - PENDING_TTL - std::time::Duration::from_secs(1),
+            },
+        );
+        let mut incoming = live_preset(0x40);
+        incoming
+            .ensure_block(Kind::Stomp)
+            .expect("the stomp block exists")
+            .set_byte(protocol::OFF_BYPASS, 0);
+        app.accept_live(&incoming);
+        assert!(
+            app.status.contains("stomp"),
+            "a refused bypass must be named: {:?}",
+            app.status
+        );
+    }
+
+    #[test]
     fn amp_dumps_keep_the_library_metadata() {
         let mut app = live_app(0x10);
         let mut stored = Preset::new(crate::protocol::BANK_AMP, 1);

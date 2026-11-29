@@ -147,6 +147,26 @@ consistent with the capture but not yet proven on the SCX2:
 3. Turn one knob at a time and run `scx2 learn`; record which offset moves.
 4. Repeat for a delay (Time, Fdbk, Flutter) and a reverb (Level, Decay, Dwell).
 
+### Effect bypass
+
+The bypass byte is offset 22 of an effect block (FUSE's `BypassState`). The
+editor sends it inside the block write (`1c c3 …` plus `1c 03`), the same path
+an effect's knobs already use. FUSE's fast `19 c3 <family> <state> <slot>` frame
+is verified for the reverb family only.
+
+1. Load a stompbox (Green Box, Overdrive), a modulation, a delay and a reverb.
+2. Toggle each pill to **BYPASSED**: the sound must change while the model and
+   its knobs stay exactly as they were, and the chain slot must still show the
+   effect's name instead of `LOAD EFFECT`.
+3. Run `scx2 dump` and confirm offset 22 reads `01` for each bypassed block and
+   `00` when it is switched back on.
+4. If a family still ignores the write, the status bar must say
+   `The amp did not keep the <kind> change.` Then try FUSE's fast frame for that
+   family with `scx2 bypass <kind> <slot> --yes` and record the result in
+   `docs/protocol.md`.
+5. Repeat with the amp reporting the Clean Channel: the stomp pill must explain
+   that Channel 2 has to be selected first.
+
 ### Save and rename: verified 2026-11-04
 
 The save frame was confirmed on hardware against `fx 15` (empty, `NONE`) and

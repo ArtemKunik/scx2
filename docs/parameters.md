@@ -132,8 +132,10 @@ Every block repeats the same layout: `slot` at 18, model id at 16, parameters
 from 32. FUSE gives every effect model a six-slot parameter list, and the names
 below are the ones FUSE itself uses. The names are **not yet verified on SCX2
 hardware**; `scx2 learn` is still the way to confirm them. The bypass byte
-(offset 22) *is* verified: `scx2 bypass` toggles it with FUSE's `19 c3` frame,
-and a dump shows `0` for on and `1` for bypassed.
+(offset 22, FUSE's `BypassState`) *is* verified: a block write carrying it
+switches the effect off, and a dump shows `0` for on and `1` for bypassed.
+FUSE's fast `19 c3` frame is only verified for the reverb family; see
+[protocol.md](protocol.md#bypassing-an-effect).
 
 | Model | Block | Offsets 32..37 |
 | --- | --- | --- |

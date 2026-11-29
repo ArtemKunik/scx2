@@ -186,8 +186,8 @@ the place to look.
 
 ## Bypassing an effect
 
-Verified on hardware (2026-11-04): FUSE has a fast bypass frame that needs no
-execute frame:
+Verified on hardware (2026-11-04) for the reverb family: FUSE has a fast bypass
+frame that needs no execute frame:
 
 ```text
 host -> 19 c3 <family> <state> <slot>
@@ -197,6 +197,12 @@ host -> 19 c3 <family> <state> <slot>
 `state` is `1` for bypassed and `0` for enabled; `slot` is the block's slot
 byte (offset 18). Toggling the live reverb changed block offset 22 from `0` to
 `1`, and toggling it back restored `0`. `scx2 bypass reverb 5 --off` sends it.
+
+The same frame for stomp, mod and delay made no audible difference on an SCX2
+(2026-11-29), so the editor does not rely on it: those three, and the reverb
+too, are bypassed by writing the block with offset 22 set, the path every
+effect edit already uses. `scx2 bypass <kind> <slot>` still sends the fast frame
+on its own, so each family can be checked with a dump and one command.
 
 ## Saving a preset
 

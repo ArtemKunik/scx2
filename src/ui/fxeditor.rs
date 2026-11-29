@@ -602,16 +602,21 @@ fn power_pill(ui: &mut Ui, bypassed: bool, interactive: bool) -> bool {
         semibold(9.0),
         ink,
     );
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
     if interactive {
-        let response = response
-            .on_hover_cursor(CursorIcon::PointingHand)
+        return response
             .on_hover_text(if bypassed {
                 "Switch this effect on. Its settings are kept."
             } else {
                 "Switch this effect off. Its settings are kept."
-            });
-        return response.clicked();
+            })
+            .clicked();
     }
+    // A stored preset cannot be edited in place; say so instead of leaving a
+    // pill that looks clickable and does nothing.
+    response.on_hover_text(
+        "This is a stored preset. Click it in the sidebar to switch it into the live buffer, then edit it there.",
+    );
     false
 }
 
@@ -620,29 +625,34 @@ mod tests {
     use super::*;
     use eframe::egui::{Event, PointerButton, Pos2, RawInput, Rect};
 
-    fn live_stomp_app(ctx: &egui::Context) -> App {
+    /// A live buffer carrying one effect block, with nothing else.
+    fn live_effect_app(ctx: &egui::Context, kind: Kind, model: u16, slot: u8) -> App {
         super::super::theme::install(ctx);
         let mut app = App::fresh(ctx.clone());
         let mut raw = [0u8; protocol::REPORT_SIZE];
         raw[0] = protocol::FRAME_MARKER;
         raw[1] = protocol::AMP_TO_HOST;
-        raw[2] = Kind::Stomp.code();
+        raw[2] = kind.code();
         raw[3] = BANK_LIVE;
         raw[4] = 0;
         raw[6] = 1;
-        raw[protocol::OFF_MODEL] = 0x07;
-        raw[protocol::OFF_MODEL + 1] = 0x00;
-        raw[protocol::OFF_SLOT] = 3;
+        raw[protocol::OFF_MODEL] = (model & 0xFF) as u8;
+        raw[protocol::OFF_MODEL + 1] = (model >> 8) as u8;
+        raw[protocol::OFF_SLOT] = slot;
         let mut preset = protocol::Preset::new(BANK_LIVE, 0);
-        preset.add(protocol::Message::from_bytes(raw).expect("a valid stomp block"));
+        preset.add(protocol::Message::from_bytes(raw).expect("a valid effect block"));
         let mut dump = protocol::Dump::new();
         dump.insert(preset);
         app.dump = dump;
         app.original = app.dump.clone();
         app.selected = (BANK_LIVE, 0);
         app.synced = true;
-        app.fx_editor = Some(Kind::Stomp);
+        app.fx_editor = Some(kind);
         app
+    }
+
+    fn live_stomp_app(ctx: &egui::Context) -> App {
+        live_effect_app(ctx, Kind::Stomp, 0x0007, 3)
     }
 
     fn screen_input() -> RawInput {
@@ -744,7 +754,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bypass_toggle_sends_the_fast_frame_when_connected() {
+    fn a_stomp_bypass_goes_out_as_a_block_write() {
         let ctx = egui::Context::default();
         let mut app = live_stomp_app(&ctx);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -755,16 +765,51 @@ mod tests {
         app.send_live_edits();
 
         match rx.try_recv() {
+            Ok(super::super::worker::Cmd::Block { code, frame }) => {
+                assert_eq!(code, Kind::Stomp.code());
+                assert_eq!(
+                    frame[protocol::OFF_BYPASS],
+                    1,
+                    "the block carries the bypass byte"
+                );
+                assert_eq!(
+                    frame[protocol::OFF_MODEL],
+                    0x07,
+                    "the model and its settings stay loaded"
+                );
+            }
+            _ => panic!("a stomp block write was expected"),
+        }
+        // FUSE's fast frame is not verified for this family, so it must not be
+        // sent as well: a frame the amp ignores would only hide the write.
+        assert!(
+            matches!(rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)),
+            "the stomp bypass must not also send the fast frame"
+        );
+    }
+
+    #[test]
+    fn a_reverb_bypass_still_uses_the_verified_fast_frame() {
+        let ctx = egui::Context::default();
+        let mut app = live_effect_app(&ctx, Kind::Reverb, 0x000b, 5);
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.tx = Some(tx);
+        app.connected = true;
+
+        app.apply_edit(Kind::Reverb, protocol::OFF_BYPASS, 1);
+        app.send_live_edits();
+
+        match rx.try_recv() {
             Ok(super::super::worker::Cmd::Bypass {
                 kind,
                 slot,
                 bypassed,
             }) => {
-                assert_eq!(kind, Kind::Stomp);
-                assert_eq!(slot, 3, "the stomp sits in chain slot 3");
+                assert_eq!(kind, Kind::Reverb);
+                assert_eq!(slot, 5);
                 assert!(bypassed);
             }
-            _ => panic!("a bypass frame was expected"),
+            _ => panic!("a reverb bypass frame was expected"),
         }
     }
 }
