@@ -128,6 +128,8 @@ pub struct App {
     pub(crate) midi_error: Option<String>,
     /// The effect waiting for the next control to be moved, if any.
     pub(crate) midi_learn: Option<midi_input::Effect>,
+    /// The library rail's search text.
+    pub(crate) query: String,
     pub(crate) show_midi: bool,
 }
 
@@ -234,6 +236,7 @@ impl App {
             midi_ports: Vec::new(),
             midi_error: None,
             midi_learn: None,
+            query: String::new(),
             show_midi: false,
         }
     }

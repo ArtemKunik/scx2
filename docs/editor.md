@@ -4,11 +4,16 @@ The window mirrors the amplifier: Volume, Gain, Treble, Bass and Voice — the
 five knobs on the real front panel — plus Middle from FUSE, then the effect
 blocks.
 
-Everything is drawn, not shipped as bitmaps: the cabinet follows the selected
-voice's period (tweed, brownface, blackface, silverface, British, modern or
-metal), and each effect model gets its own hardware face — a stompbox, wah
-treadle, tape echo, spring reverb tank or rack processor — with knobs that sit
-where the parameter bytes put them.
+The design language is described in [design.md](design.md). In short: the amp
+is the only object in the light, everything else is type and hairlines, and
+amber is reserved for the one action that changes the amp.
+
+Everything is drawn, not shipped as bitmaps. The cabinet stays black for every
+voice; what changes with the voice's period is the grille cloth, the engraved
+plate and the pilot lamp, because those are the parts that were different. Each
+effect model gets its own hardware face — a stompbox, wah treadle, tape echo,
+spring reverb tank or rack processor — in the focused editor, where the knobs
+are big enough to read.
 
 Every knob and parameter cell is shown on a **0–10 scale**, like the amp's front
 panel; the full 0–255 byte is still what gets sent to the amp.
@@ -65,11 +70,17 @@ the voices.
 
 ## Toolbar
 
-The toolbar has **Save to Amp…**, **Open…**, **Save As…**, **Save Backup**,
-**Restore…**, **Undo**, **Redo** and **Revert**, with Ctrl+O / Ctrl+S / Ctrl+Z /
-Ctrl+Shift+Z shortcuts.
+The header carries the sound being edited and one primary action, **Save to
+Amp**. Everything else lives in the `···` menu: **Open…**, **Save As…**, **Save
+Backup**, **Save Channel 1…**, **Restore Backup…**, **Import Modules…**, and
+under **Workspace**, **Tuner**, **Recorder** and **MIDI Foot Controller…**.
+**Revert All Changes** appears there when there are edits to drop. **Undo** and
+**Redo** sit beside the menu.
 
-**Save to Amp…** writes the live buffer into a bank/slot with FUSE's verified
+Shortcuts: `Ctrl+Shift+S` save to amp, `Ctrl+O` open, `Ctrl+S` save as,
+`Ctrl+Z` / `Ctrl+Shift+Z` undo and redo, `Ctrl+F` search.
+
+**Save to Amp** writes the live buffer into a bank/slot with FUSE's verified
 save frame: it shows the name the amp will store, warns when it is about to
 replace a named slot, offers to export that slot as a `.fuse` first, and reads
 the slot back afterwards, comparing every payload byte and the name.
@@ -90,24 +101,25 @@ buffer is never written.
 files; `Save As` writes JSON for the whole dump, or `.fuse` for the selected
 preset.
 
-**Import…** in the sidebar's Live header copies selected modules — amplifier,
+**IMPORT** in the sidebar's LIVE header copies selected modules — amplifier,
 stomp, modulation, delay, reverb — from a `.fuse` preset or a backup into the
 live buffer. Only the ticked modules move; every other block stays
 byte-identical, and an unknown model is shown and left unticked until you choose
 it.
 
-**Save effects…**, **Save voice…** and **Save CH1…** in the sidebar headers are
-FUSE's sub-preset dialogs: bank 2 (mod/delay/reverb), bank 1 voices 0–15
-(amp/cabinet/stomp), and the Clean Channel slot (amp 16, only when channel 1 is
-selected). They share the Save-to-Amp dialog and read-back, which compares only
-the blocks the target bank stores.
+**SAVE FX** and **SAVE VOICE** in the sidebar headers, and **Save Channel 1…**
+in the menu, are FUSE's sub-preset dialogs: bank 2 (mod/delay/reverb), bank 1
+voices 0–15 (amp/cabinet/stomp), and the Clean Channel slot (amp 16, only when
+channel 1 is selected). They share the Save-to-Amp dialog and read-back, which
+compares only the blocks the target bank stores.
 
 ## Tuner
 
 **Tuner** opens a polyphonic guitar tuner fed by the amp's USB audio output.
-Click the button in the toolbar and strum: all six strings of standard tuning are
-tracked at once, each with its own cents readout, and the note under the cursor
-gets a large strobe display. A string turns green when it is within a few cents.
+Choose it from the header's `···` menu and strum: all six strings of standard
+tuning are tracked at once, each with its own cents readout, and the note under
+the cursor gets a large strobe display. A string turns green when it is within a
+few cents.
 
 The tuner follows the amp's input automatically; **Rescan** re-lists devices, and
 if Windows has the amp's capture endpoint disabled, **Enable amp input** switches

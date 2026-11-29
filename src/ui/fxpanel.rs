@@ -5,7 +5,7 @@
 //! a raw offset like 34 mean `Depth` instead of a mystery byte.
 
 use eframe::egui::{
-    self, Align2, CursorIcon, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2,
+    self, Align2, Color32, CursorIcon, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2,
 };
 
 use super::dial::{drag_value, scale10};
@@ -27,29 +27,35 @@ impl App {
             ui.ctx()
                 .animate_bool_with_time(Id::new("fx-params-open"), self.show_fx_params, 0.16);
 
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 34.0), Sense::click());
         let painter = ui.painter();
+        painter.line_segment(
+            [
+                Pos2::new(rect.left(), rect.top() + 0.5),
+                Pos2::new(rect.right(), rect.top() + 0.5),
+            ],
+            stroke(1.0, Color32::from_white_alpha(14)),
+        );
         let ink = if response.hovered() { TEXT } else { TEXT_2 };
-        let tip = rect.left_center() + Vec2::new(6.0, 0.0);
+        let center = rect.left_center() + Vec2::new(10.0, 0.0);
         let (sin, cos) = (openness * std::f32::consts::FRAC_PI_2).sin_cos();
-        let turn = |x: f32, y: f32| tip + Vec2::new(x * cos - y * sin, x * sin + y * cos);
+        let turn = |x: f32, y: f32| center + Vec2::new(x * cos - y * sin, x * sin + y * cos);
         painter.add(Shape::convex_polygon(
-            vec![turn(-3.0, -4.5), turn(4.0, 0.0), turn(-3.0, 4.5)],
-            ink,
-            Stroke::NONE,
+            vec![turn(-4.0, -2.5), turn(0.0, 2.5), turn(4.0, -2.5)],
+            ink, Stroke::NONE,
         ));
         painter.text(
-            rect.left_center() + Vec2::new(18.0, 0.0),
+            rect.left_center() + Vec2::new(24.0, 0.0),
             Align2::LEFT_CENTER,
-            "Effect Parameters",
-            semibold(12.5),
+            "EFFECT PARAMETERS",
+            medium(9.0),
             ink,
         );
         painter.text(
             rect.right_center(),
             Align2::RIGHT_CENTER,
-            "All 32 bytes · 0–10 · names from FUSE",
-            regular(11.5),
+            "ALL 32 BYTES · 0–10 · NAMES FROM FUSE",
+            mono(8.5),
             TEXT_3,
         );
         if response.clicked() {

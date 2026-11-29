@@ -66,10 +66,6 @@ impl Era {
                 cloth: Cloth::Oxblood,
                 panel: Panel::Brown,
                 ink: Color32::from_rgb(238, 226, 198),
-                knob: KnobFinish::Cream,
-                pointer: Color32::from_rgb(56, 34, 18),
-                pointer_shadow: Color32::from_rgb(246, 238, 214),
-                jewel: JewelTint::Red,
                 piping: Color32::from_rgb(198, 168, 112),
                 accent: Color32::from_rgb(196, 156, 86),
             },
@@ -80,10 +76,6 @@ impl Era {
                 cloth: Cloth::Wheat,
                 panel: Panel::Brown,
                 ink: Color32::from_rgb(242, 228, 196),
-                knob: KnobFinish::Cream,
-                pointer: Color32::from_rgb(62, 38, 20),
-                pointer_shadow: Color32::from_rgb(246, 236, 210),
-                jewel: JewelTint::Amber,
                 piping: Color32::from_rgb(206, 178, 116),
                 accent: Color32::from_rgb(192, 150, 84),
             },
@@ -94,10 +86,6 @@ impl Era {
                 cloth: Cloth::Silver,
                 panel: Panel::Black,
                 ink: Color32::from_rgb(234, 232, 226),
-                knob: KnobFinish::BlackChrome,
-                pointer: Color32::from_rgb(246, 244, 238),
-                pointer_shadow: Color32::from_rgb(36, 35, 33),
-                jewel: JewelTint::Red,
                 piping: Color32::from_rgb(196, 198, 200),
                 accent: Color32::from_rgb(126, 152, 186),
             },
@@ -108,10 +96,6 @@ impl Era {
                 cloth: Cloth::Silver,
                 panel: Panel::Brushed,
                 ink: Color32::from_rgb(24, 44, 92),
-                knob: KnobFinish::Silver,
-                pointer: Color32::from_rgb(28, 44, 88),
-                pointer_shadow: Color32::from_rgb(244, 246, 250),
-                jewel: JewelTint::Blue,
                 piping: Color32::from_rgb(214, 216, 218),
                 accent: Color32::from_rgb(48, 86, 156),
             },
@@ -122,10 +106,6 @@ impl Era {
                 cloth: Cloth::Checker,
                 panel: Panel::Gold,
                 ink: Color32::from_rgb(22, 18, 11),
-                knob: KnobFinish::Gold,
-                pointer: Color32::from_rgb(28, 22, 12),
-                pointer_shadow: Color32::from_rgb(244, 224, 160),
-                jewel: JewelTint::Red,
                 piping: Color32::from_rgb(196, 166, 92),
                 accent: Color32::from_rgb(188, 154, 76),
             },
@@ -136,10 +116,6 @@ impl Era {
                 cloth: Cloth::Silver,
                 panel: Panel::Gunmetal,
                 ink: Color32::from_rgb(226, 226, 222),
-                knob: KnobFinish::BlackChrome,
-                pointer: Color32::from_rgb(240, 240, 238),
-                pointer_shadow: Color32::from_rgb(30, 30, 32),
-                jewel: JewelTint::Blue,
                 piping: Color32::from_rgb(98, 100, 104),
                 accent: Color32::from_rgb(150, 154, 160),
             },
@@ -150,10 +126,6 @@ impl Era {
                 cloth: Cloth::Black,
                 panel: Panel::Gunmetal,
                 ink: Color32::from_rgb(238, 232, 228),
-                knob: KnobFinish::BlackChrome,
-                pointer: Color32::from_rgb(236, 62, 48),
-                pointer_shadow: Color32::from_rgb(28, 26, 26),
-                jewel: JewelTint::Red,
                 piping: Color32::from_rgb(184, 66, 52),
                 accent: Color32::from_rgb(226, 70, 54),
             },
@@ -168,12 +140,6 @@ pub struct Look {
     pub cloth: Cloth,
     pub panel: Panel,
     pub ink: Color32,
-    pub knob: KnobFinish,
-    /// Line on the knob's rotating pointer.
-    pub pointer: Color32,
-    /// Contrasting line on the other half of the pointer.
-    pub pointer_shadow: Color32,
-    pub jewel: JewelTint,
     pub piping: Color32,
     pub accent: Color32,
 }
@@ -224,33 +190,6 @@ pub enum Panel {
     Gold,
     Brown,
     Gunmetal,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum KnobFinish {
-    BlackChrome,
-    Cream,
-    Silver,
-    Gold,
-}
-
-impl KnobFinish {
-    pub fn index(self) -> usize {
-        self as usize
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum JewelTint {
-    Red,
-    Blue,
-    Amber,
-}
-
-impl JewelTint {
-    pub fn index(self) -> usize {
-        self as usize
-    }
 }
 
 #[cfg(test)]

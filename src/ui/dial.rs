@@ -1,22 +1,31 @@
-//! Knobs on the panel: the dial, its scale, dragging, adding and removing.
+//! The dial: one control, drawn as a hairline instrument rather than a
+//! photograph of a knob.
+//!
+//! A thin track shows the sweep, a thin arc shows where the value sits, and a
+//! single line is the pointer. There are no numerals around the rim; the value
+//! is set once, in tabular type, under the dial.
 
-use eframe::egui::{self, Align2, Color32, CursorIcon, Id, Painter, Pos2, Rect, Sense, Ui, Vec2};
+use eframe::egui::{
+    self, Align2, Color32, CursorIcon, Id, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2,
+};
 
-use super::ampstyle::Look;
 use super::app::Knob;
-use super::art::{Art, KNOB_D};
 use super::knobs::MAX_KNOBS;
-use super::paint::{full_uv, snapped, spaced};
+use super::paint::spaced;
 use super::theme::*;
 use crate::protocol::Kind;
 use crate::{models, params};
 
-pub(super) const DIAL_R: f32 = 50.0;
+pub(super) const DIAL_R: f32 = 42.0;
 
 /// Knob sweep, in radians clockwise from the +x axis.
 const SWEEP_START: f32 = 135.0 * std::f32::consts::PI / 180.0;
 
 const SWEEP_END: f32 = 405.0 * std::f32::consts::PI / 180.0;
+
+const FACE_R: f32 = 31.0;
+
+const TRACK_R: f32 = 38.0;
 
 /// True while the catalogue still has a knob that is not on the panel.
 pub(super) fn can_add(knobs: &[Knob]) -> bool {
@@ -39,8 +48,6 @@ pub(super) struct Setting<'a> {
 pub(super) fn knob_widget(
     ui: &mut Ui,
     painter: &Painter,
-    art: &Art,
-    look: &Look,
     slot: Rect,
     knob: &Knob,
     setting: Setting<'_>,
@@ -51,16 +58,14 @@ pub(super) fn knob_widget(
         editable,
         epoch,
     } = setting;
-    let center = slot.center_top() + Vec2::new(0.0, 20.0 + DIAL_R);
+    let center = slot.center_top() + Vec2::new(0.0, 22.0 + DIAL_R);
     let id = Id::new(("knob", knob.offset, epoch));
     let voice = (44..=46).contains(&knob.offset);
     let range = if voice { 13.0 } else { 255.0 };
 
-    // Include the readout under the dial, so the model name is part of the
-    // same control (and can be clicked to pick a voice).
     let hit = Rect::from_min_max(
-        center - Vec2::new(DIAL_R * 0.85, DIAL_R * 0.85),
-        center + Vec2::new(DIAL_R * 0.85, DIAL_R + 18.0),
+        center - Vec2::new(DIAL_R * 1.05, DIAL_R * 1.05),
+        center + Vec2::new(DIAL_R * 1.05, DIAL_R + 24.0),
     );
     let response = ui.interact(
         hit,
@@ -73,68 +78,68 @@ pub(super) fn knob_widget(
     );
     drag_value(ui, &response, value, range, range / 170.0);
 
-    // Preset changes sweep the pointer; a hand on the knob moves it directly.
     let target = (*value as f32 / range).clamp(0.0, 1.0);
     let eased = ui
         .ctx()
         .animate_value_with_time(id.with("sweep"), target, 0.18);
     let t = if response.dragged() { target } else { eased };
     let edited = *value != baseline;
+    let active = response.hovered() || response.dragged();
+    let live = edited || response.dragged();
 
     spaced(
         painter,
         slot.center_top() + Vec2::new(0.0, 2.0),
         Align2::CENTER_TOP,
         &knob.label.to_uppercase(),
-        semibold(if knob.label.len() > 10 { 9.0 } else { 10.5 }),
-        look.ink,
-        1.4,
+        medium(10.0),
+        if active { TEXT } else { TEXT_2 },
+        2.2,
     );
 
-    dial_scale(
-        painter,
-        center,
-        if voice { 14 } else { 11 },
-        !voice,
-        look.ink,
-    );
+    // The track: the full sweep, as a hairline that never competes.
+    let track = Color32::from_white_alpha(20);
+    arc(painter, center, TRACK_R, SWEEP_START, SWEEP_END, stroke(1.0, track));
 
-    let body = snapped(Rect::from_center_size(center, Vec2::splat(KNOB_D)), art.ppp);
-    painter.image(
-        art.glow.id(),
-        body.expand(12.0).translate(Vec2::new(0.0, 5.0)),
-        full_uv(),
-        Color32::from_black_alpha(235),
-    );
-    painter.image(art.knob(look.knob).id(), body, full_uv(), Color32::WHITE);
-
-    // Pointer: dark on a cream or silver cap, white on a black one.
-    let angle = SWEEP_START + (SWEEP_END - SWEEP_START) * t;
-    let dir = Vec2::new(angle.cos(), angle.sin());
-    let radius = KNOB_D / 2.0;
-    painter.line_segment(
-        [
-            center + dir * (radius * 0.72),
-            center + dir * (radius * 0.97),
-        ],
-        stroke(2.25, look.pointer),
-    );
-    painter.line_segment(
-        [
-            center + dir * (radius * 0.2),
-            center + dir * (radius * 0.57),
-        ],
-        stroke(1.75, look.pointer_shadow),
-    );
-
-    if response.hovered() || response.dragged() {
-        // A breath of light on the metal says "this one is yours".
-        painter.image(
-            art.glow.id(),
-            body.expand(10.0),
-            full_uv(),
-            Color32::from_rgba_premultiplied(26, 24, 20, 0),
+    // Ticks, outside the track. Eleven marks, like a real scale.
+    for tick in 0..11 {
+        let t = tick as f32 / 10.0;
+        let angle = SWEEP_START + (SWEEP_END - SWEEP_START) * t;
+        let dir = Vec2::new(angle.cos(), angle.sin());
+        painter.line_segment(
+            [
+                center + dir * (TRACK_R + 4.0),
+                center + dir * (TRACK_R + 7.0),
+            ],
+            stroke(1.0, Color32::from_white_alpha(if active { 46 } else { 30 })),
         );
+    }
+
+    // The face, flat and quiet.
+    painter.circle_filled(center, FACE_R, Color32::from_rgb(13, 13, 15));
+    painter.circle_stroke(
+        center,
+        FACE_R,
+        stroke(1.0, if active { HAIRLINE } else { Color32::from_white_alpha(14) }),
+    );
+
+    // The value arc and the pointer.
+    let angle = SWEEP_START + (SWEEP_END - SWEEP_START) * t;
+    let arc_ink = if live {
+        AMBER
+    } else {
+        Color32::from_white_alpha(150)
+    };
+    arc(painter, center, TRACK_R, SWEEP_START, angle, stroke(2.0, arc_ink));
+    let dir = Vec2::new(angle.cos(), angle.sin());
+    painter.line_segment(
+        [center + dir * (FACE_R * 0.42), center + dir * (FACE_R - 1.0)],
+        stroke(2.0, if live { AMBER } else { TEXT }),
+    );
+    painter.circle_filled(center, 1.6, if live { AMBER } else { TEXT_2 });
+
+    if active {
+        painter.circle_stroke(center, TRACK_R + 2.0, stroke(1.0, AMBER.gamma_multiply(0.35)));
     }
 
     let readout = if voice {
@@ -144,19 +149,22 @@ pub(super) fn knob_widget(
     } else {
         scale10(*value)
     };
+    let readout_font = if voice {
+        medium(11.0)
+    } else {
+        mono_medium(14.0)
+    };
     painter.text(
-        center + Vec2::new(0.0, DIAL_R - 8.0),
+        center + Vec2::new(0.0, FACE_R + 10.0),
         Align2::CENTER_TOP,
-        readout,
-        if edited {
-            semibold(12.5)
-        } else {
-            regular(12.5)
-        },
+        &readout,
+        readout_font,
         if edited {
             AMBER
+        } else if active {
+            TEXT
         } else {
-            look.ink.gamma_multiply(0.72)
+            TEXT_2
         },
     );
 
@@ -179,10 +187,26 @@ pub(super) fn knob_widget(
             "Stored on the amp. Load the preset to turn this knob.",
         )
     };
-    let value_text = format!("{} / 10", scale10(*value));
+    let value_text = if voice {
+        readout.clone()
+    } else {
+        format!("{} / 10", scale10(*value))
+    };
     response
         .on_hover_cursor(cursor)
-        .on_hover_text(format!("{}: {value_text}\n{hint}{how}", knob.label,))
+        .on_hover_text(format!("{}: {value_text}\n{hint}{how}", knob.label))
+}
+
+fn arc(painter: &Painter, center: Pos2, radius: f32, from: f32, to: f32, stroke: Stroke) {
+    let span = (to - from).abs();
+    let steps = ((span / std::f32::consts::TAU) * 96.0).ceil().max(2.0) as usize;
+    let points: Vec<Pos2> = (0..=steps)
+        .map(|step| {
+            let angle = from + (to - from) * step as f32 / steps as f32;
+            center + Vec2::new(angle.cos(), angle.sin()) * radius
+        })
+        .collect();
+    painter.add(Shape::line(points, stroke));
 }
 
 /// A raw 0..255 parameter as the 0..10 scale shown on every knob and cell.
@@ -190,30 +214,6 @@ pub(super) fn knob_widget(
 /// The amp still receives the full byte; this is display only.
 pub(super) fn scale10(value: u8) -> String {
     format!("{:.1}", value as f32 / 255.0 * 10.0)
-}
-
-/// Tick marks and (for continuous controls) numerals silk-screened around a knob.
-fn dial_scale(painter: &Painter, center: Pos2, positions: usize, numbers: bool, ink: Color32) {
-    let radius = KNOB_D / 2.0;
-    let ink = ink.gamma_multiply(0.78);
-    for tick in 0..positions {
-        let t = tick as f32 / (positions - 1) as f32;
-        let angle = SWEEP_START + (SWEEP_END - SWEEP_START) * t;
-        let dir = Vec2::new(angle.cos(), angle.sin());
-        painter.line_segment(
-            [center + dir * (radius + 2.5), center + dir * (radius + 6.0)],
-            stroke(1.0, ink),
-        );
-        if numbers {
-            painter.text(
-                center + dir * (radius + 12.5),
-                Align2::CENTER_CENTER,
-                tick.to_string(),
-                regular(9.5),
-                ink,
-            );
-        }
-    }
 }
 
 /// Apply a drag. The value is tracked as a float while dragging: small moves
@@ -272,7 +272,7 @@ pub(super) fn remove_button(
     offset: usize,
     base: Color32,
 ) -> bool {
-    let center = slot.center_top() + Vec2::new(46.0, 9.0);
+    let center = slot.center_top() + Vec2::new(DIAL_R + 4.0, 6.0);
     let rect = Rect::from_center_size(center, Vec2::splat(18.0));
     let response = ui
         .interact(rect, Id::new(("knob-remove", offset)), Sense::click())
@@ -281,15 +281,15 @@ pub(super) fn remove_button(
     let ink = if response.hovered() {
         base
     } else {
-        base.gamma_multiply(0.7)
+        base.gamma_multiply(0.6)
     };
     if response.hovered() {
-        painter.circle_filled(center, 9.0, Color32::from_white_alpha(20));
+        painter.circle_filled(center, 8.0, Color32::from_white_alpha(18));
     }
-    let arm = Vec2::splat(3.5);
-    painter.line_segment([center - arm, center + arm], stroke(1.25, ink));
-    let other = Vec2::new(3.5, -3.5);
-    painter.line_segment([center - other, center + other], stroke(1.25, ink));
+    let arm = Vec2::splat(3.2);
+    painter.line_segment([center - arm, center + arm], stroke(1.2, ink));
+    let other = Vec2::new(3.2, -3.2);
+    painter.line_segment([center - other, center + other], stroke(1.2, ink));
     response.clicked()
 }
 

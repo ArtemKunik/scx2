@@ -4,7 +4,7 @@
 //! it, what sits around it in the chain. Raw bytes stay one click away for
 //! reverse-engineering, but they no longer compete with the instrument.
 
-use eframe::egui::{self, Align2, Color32, Id, Margin, Ui};
+use eframe::egui::{self, Align2, Color32, Id, Margin, Ui, Vec2};
 
 use super::art::Art;
 use super::cabinet::{panel_layout, CABINET_PAD};
@@ -12,13 +12,13 @@ use super::chain::PEDAL_H;
 use super::theme::*;
 use super::App;
 
-const SIDEBAR_W: f32 = 252.0;
+const SIDEBAR_W: f32 = 296.0;
 
-const CONTENT_MAX_W: f32 = 1240.0;
+const CONTENT_MAX_W: f32 = 1200.0;
 
 const GRILLE_MIN: f32 = 72.0;
 
-const GRILLE_MAX: f32 = 380.0;
+const GRILLE_MAX: f32 = 330.0;
 
 pub(super) fn show(app: &mut App, ctx: &egui::Context, art: &Art) {
     // A focused pedal editor is modal: the panels still paint behind the
@@ -35,12 +35,12 @@ pub(super) fn show(app: &mut App, ctx: &egui::Context, art: &Art) {
         });
 
     egui::TopBottomPanel::top("toolbar")
-        .exact_height(44.0)
+        .exact_height(78.0)
         .show_separator_line(false)
         .frame(
             egui::Frame::none()
                 .fill(WINDOW)
-                .inner_margin(Margin::symmetric(24.0, 12.0)),
+                .inner_margin(Margin::symmetric(28.0, 0.0)),
         )
         .show(ctx, |ui| {
             ui.set_enabled(!modal);
@@ -48,12 +48,12 @@ pub(super) fn show(app: &mut App, ctx: &egui::Context, art: &Art) {
         });
 
     egui::TopBottomPanel::bottom("status")
-        .exact_height(30.0)
+        .exact_height(36.0)
         .show_separator_line(false)
         .frame(
             egui::Frame::none()
                 .fill(WINDOW)
-                .inner_margin(Margin::symmetric(24.0, 0.0)),
+                .inner_margin(Margin::symmetric(28.0, 0.0)),
         )
         .show(ctx, |ui| {
             ui.set_enabled(!modal);
@@ -62,9 +62,9 @@ pub(super) fn show(app: &mut App, ctx: &egui::Context, art: &Art) {
 
     egui::CentralPanel::default()
         .frame(egui::Frame::none().fill(WINDOW).inner_margin(Margin {
-            left: 24.0,
-            right: 24.0,
-            top: 0.0,
+            left: 28.0,
+            right: 28.0,
+            top: 12.0,
             bottom: 4.0,
         }))
         .show(ctx, |ui| {
@@ -74,6 +74,9 @@ pub(super) fn show(app: &mut App, ctx: &egui::Context, art: &Art) {
 
     // The focused pedal editor sits above every panel, so opening it never
     // shifts the amp or the board underneath.
+    if app.dialog_open() {
+        super::paint::shade(ctx, "dialog-shade");
+    }
     app.effect_editor(ctx, art);
 
     app.store_window(ctx);
@@ -115,11 +118,29 @@ impl App {
         let key = self.selected;
         let Some(preset) = self.dump.get(key.0, key.1).cloned() else {
             ui.centered_and_justified(|ui| {
-                ui.label(
-                    egui::RichText::new("Choose a preset")
-                        .font(regular(15.0))
-                        .color(TEXT_2),
-                );
+                ui.vertical_centered(|ui| {
+                    super::paint::spaced(
+                        ui.painter(),
+                        ui.cursor().left_top() + Vec2::new(0.0, 0.0),
+                        Align2::CENTER_TOP,
+                        "SCX2",
+                        semibold(42.0),
+                        Color32::from_white_alpha(20),
+                        10.0,
+                    );
+                    ui.add_space(64.0);
+                    ui.label(
+                        egui::RichText::new("No preset selected")
+                            .font(semibold(18.0))
+                            .color(TEXT_2),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new("Choose a preset from the library, or connect the amp.")
+                            .font(regular(12.0))
+                            .color(TEXT_3),
+                    );
+                });
             });
             return;
         };

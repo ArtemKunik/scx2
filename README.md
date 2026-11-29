@@ -7,7 +7,11 @@ amplifier directly over USB: it reads the presets stored in the amp, shows them
 on a screen that mirrors the front panel, and writes edits back. No Silverlight,
 no 2013 runtime.
 
-![The scx2 editor showing a preset from the bundled demo capture](docs/screenshots/editor.png)
+![The scx2 editor: one amp on a black stage](docs/screenshots/editor.png)
+
+The 0.3 interface is deliberately quiet — a black stage, hairline geometry, type
+where other apps put chrome, and exactly one amber action. The rules behind it
+are in [docs/design.md](docs/design.md).
 
 > **Status: read and write verified on hardware** (Super Champ X2, firmware
 > `May 30 2013`). Dumping, polling, live parameter writes, effect editing,
@@ -38,6 +42,12 @@ Reading, editing, saving, renaming and restoring are verified on a real Super
 Champ X2 (firmware `May 30 2013`).
 
 ![The effect slots in the signal chain](docs/screenshots/chain.png)
+
+Saving is the one operation that changes the amp, so it is the one that takes
+the stage: the dialog states what it will replace, shows the slot name the amp
+will store, and dims everything behind it.
+
+![Saving the live buffer to a slot, with the stage dimmed](docs/screenshots/save-to-amp.png)
 
 ## Download
 
@@ -108,6 +118,7 @@ libasound2-dev`, or `alsa-lib-devel` on Fedora and `alsa-lib` on Arch.
 ## Documentation
 
 - [docs/cli.md](docs/cli.md) — command line reference
+- [docs/design.md](docs/design.md) — the design language and the UX rules
 - [docs/editor.md](docs/editor.md) — the editor in detail
 - [docs/protocol.md](docs/protocol.md) — the amp's USB protocol
 - [docs/parameters.md](docs/parameters.md) — parameter map

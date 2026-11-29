@@ -7,10 +7,10 @@ use eframe::egui::{
 
 use super::ampstyle::{self, Look};
 use super::app::Knob;
-use super::art::{Art, JEWEL_D};
+use super::art::Art;
 use super::dial::{can_add, knob_widget, remove_button, Setting, DIAL_R};
 use super::knobs::remove_knob;
-use super::paint::{full_uv, paint_grille, screw, snapped, spaced, tile, vertical_gradient};
+use super::paint::{full_uv, paint_grille, spaced, tile};
 use super::rig;
 use super::theme::*;
 use super::App;
@@ -61,70 +61,51 @@ impl App {
             .filter(|model| *model != 0)
             .unwrap_or_else(|| models::voice_model_id(frame[44]));
         let look = ampstyle::for_model(model);
-        let surface = art.surface(look.era);
+        // The cabinet stays black for every voice; the cloth and the pilot are
+        // what change with the era. One object, one identity.
+        let surface = art.surface(ampstyle::Era::Blackface);
         let name = models::model_name(Kind::Amp, model).unwrap_or("Super Champ X2");
 
-        let height = CABINET_PAD + panel_h + 14.0 + grille_h + CABINET_PAD;
+        let height = CABINET_PAD + panel_h + 10.0 + grille_h + CABINET_PAD;
         let (cabinet, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
         let painter = ui.painter().clone();
 
-        // cabinet
+        // The cabinet: one black object, lit from nowhere. A soft shadow lifts
+        // it off the stage; a hairline keeps the edge from disappearing.
         painter.add(Shape::mesh(
             Shadow {
-                offset: Vec2::new(0.0, 10.0),
-                blur: 26.0,
+                offset: Vec2::new(0.0, 14.0),
+                blur: 34.0,
                 spread: 0.0,
-                color: Color32::from_black_alpha(150),
+                color: Color32::from_black_alpha(170),
             }
-            .tessellate(cabinet, Rounding::same(16.0)),
+            .tessellate(cabinet, Rounding::same(10.0)),
         ));
         tile(
             &painter,
             cabinet,
-            16.0,
+            10.0,
             &surface.tolex,
             art.ppp,
-            Color32::WHITE,
+            Color32::from_gray(224),
         );
-        painter.rect_stroke(cabinet, 16.0, stroke(1.0, Color32::from_white_alpha(14)));
+        painter.rect_stroke(cabinet, 10.0, stroke(1.0, Color32::from_white_alpha(16)));
 
-        // control panel in a thin chrome trim
+        // The control panel: flat, black, framed by one hairline. No chrome,
+        // no sheen, no screws -- the controls are the only hardware.
         let panel = Rect::from_min_size(
             cabinet.min + Vec2::splat(CABINET_PAD),
             Vec2::new(width - 2.0 * CABINET_PAD, panel_h),
         );
-        painter.rect_filled(panel.expand(1.5), 6.0, look.piping.gamma_multiply(0.62));
+        painter.rect_filled(panel, 4.0, Color32::from_rgb(10, 10, 12));
+        painter.rect_stroke(panel, 4.0, stroke(1.0, Color32::from_white_alpha(17)));
         painter.line_segment(
             [
-                panel.left_top() + Vec2::new(4.0, -1.0),
-                panel.right_top() + Vec2::new(-4.0, -1.0),
+                Pos2::new(panel.left() + 8.0, panel.top() + 1.0),
+                Pos2::new(panel.right() - 8.0, panel.top() + 1.0),
             ],
-            stroke(1.0, look.piping),
+            stroke(1.0, Color32::from_white_alpha(10)),
         );
-        tile(
-            &painter,
-            panel,
-            5.0,
-            &surface.panel,
-            art.ppp,
-            Color32::WHITE,
-        );
-        let sheen = Rect::from_min_size(panel.min, Vec2::new(panel.width(), 44.0))
-            .shrink2(Vec2::new(1.0, 0.0));
-        vertical_gradient(
-            &painter,
-            sheen,
-            Color32::from_white_alpha(10),
-            Color32::TRANSPARENT,
-        );
-        for corner in [
-            panel.left_top() + Vec2::new(11.0, 11.0),
-            panel.right_top() + Vec2::new(-11.0, 11.0),
-            panel.left_bottom() + Vec2::new(11.0, -11.0),
-            panel.right_bottom() + Vec2::new(-11.0, -11.0),
-        ] {
-            screw(&painter, corner);
-        }
 
         self.pilot(ui, &painter, art, &look, panel);
 
@@ -157,8 +138,6 @@ impl App {
             let response = knob_widget(
                 ui,
                 &painter,
-                art,
-                &look,
                 slot,
                 knob,
                 Setting {
@@ -201,7 +180,7 @@ impl App {
 
         // grille cloth
         let grille = Rect::from_min_size(
-            Pos2::new(panel.left(), panel.bottom() + 14.0),
+            Pos2::new(panel.left(), panel.bottom() + 10.0),
             Vec2::new(panel.width(), grille_h),
         );
         let plate = paint_grille(&painter, art, &look, grille, name);
@@ -222,8 +201,8 @@ impl App {
                 .on_hover_cursor(CursorIcon::PointingHand)
                 .on_hover_text(format!("{name}\nClick to choose an amp voice and speaker."));
             // A small caret says the plate opens a list.
-            let ink = Color32::from_rgb(28, 26, 24);
-            let tip = Pos2::new(plate.rect.right() - 14.0, plate.rect.center().y);
+            let ink = TEXT_2;
+            let tip = Pos2::new(plate.rect.right() - 18.0, plate.rect.center().y);
             painter.line_segment(
                 [tip + Vec2::new(-3.5, -1.5), tip + Vec2::new(0.0, 1.5)],
                 stroke(1.2, ink),
@@ -405,11 +384,11 @@ impl App {
     }
 
     /// The jewel is the connection indicator, exactly as it is on the amp:
-    /// lit means alive.
+    /// lit means alive. Drawn as a ring and a lamp, not a photograph.
     fn pilot(&self, ui: &mut Ui, painter: &Painter, art: &Art, look: &Look, panel: Rect) {
         let center = Pos2::new(
             panel.left() + PILOT_W / 2.0 + 4.0,
-            panel.top() + PANEL_PAD_Y + 20.0 + DIAL_R,
+            panel.top() + PANEL_PAD_Y + 22.0 + DIAL_R,
         );
         let level = if self.connected {
             1.0
@@ -422,39 +401,36 @@ impl App {
 
         spaced(
             painter,
-            Pos2::new(center.x, panel.top() + PANEL_PAD_Y + 2.0),
+            Pos2::new(center.x, panel.top() + PANEL_PAD_Y + 4.0),
             Align2::CENTER_TOP,
             "POWER",
-            semibold(10.5),
-            look.ink,
-            1.4,
+            medium(9.0),
+            TEXT_3,
+            2.0,
         );
 
-        let shade = (70.0 + level * 185.0) as u8;
-        let rect = snapped(
-            Rect::from_center_size(center, Vec2::splat(JEWEL_D)),
-            art.ppp,
-        );
-        painter.image(
-            art.glow.id(),
-            rect.expand(5.0),
-            full_uv(),
-            Color32::from_black_alpha(190),
-        );
-        painter.image(
-            art.jewel(look.jewel).id(),
-            rect,
-            full_uv(),
-            Color32::from_gray(shade),
-        );
+        painter.circle_stroke(center, 16.0, stroke(1.0, Color32::from_white_alpha(16)));
+        painter.circle_filled(center, 10.5, Color32::from_rgb(13, 13, 15));
+        let tint = look.accent;
         if level > 0.0 {
+            painter.circle_filled(center, 15.0, tint.gamma_multiply(0.10 * level));
             painter.image(
                 art.glow.id(),
-                rect.expand(26.0),
+                Rect::from_center_size(center, Vec2::splat(58.0)),
                 full_uv(),
-                look.accent.gamma_multiply(level * 0.45),
+                tint.gamma_multiply(0.20 * level),
             );
         }
+        painter.circle_filled(
+            center,
+            5.2,
+            tint.gamma_multiply(if level > 0.0 { 0.92 } else { 0.16 }),
+        );
+        painter.circle_stroke(
+            center,
+            5.2,
+            stroke(0.8, Color32::from_white_alpha(if level > 0.0 { 40 } else { 10 })),
+        );
 
         let tip = if self.connected {
             "Connected to the amp"
@@ -463,7 +439,11 @@ impl App {
         } else {
             "Amp not connected"
         };
-        ui.interact(rect.expand(6.0), Id::new("pilot"), Sense::hover())
-            .on_hover_text(tip);
+        ui.interact(
+            Rect::from_center_size(center, Vec2::splat(34.0)),
+            Id::new("pilot"),
+            Sense::hover(),
+        )
+        .on_hover_text(tip);
     }
 }

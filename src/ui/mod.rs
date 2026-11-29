@@ -3,7 +3,6 @@
 mod ampstyle;
 mod app;
 mod art;
-mod board;
 mod cabinet;
 mod chain;
 mod dial;
@@ -82,7 +81,7 @@ impl eframe::App for App {
 }
 
 fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
-    let (undo, redo, open, save) = ctx.input(|i| {
+    let (undo, redo, open, save, store) = ctx.input(|i| {
         let command = i.modifiers.command;
         (
             command && !i.modifiers.shift && i.key_pressed(egui::Key::Z),
@@ -90,7 +89,8 @@ fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
                 && ((i.modifiers.shift && i.key_pressed(egui::Key::Z))
                     || i.key_pressed(egui::Key::Y)),
             command && i.key_pressed(egui::Key::O),
-            command && i.key_pressed(egui::Key::S),
+            command && !i.modifiers.shift && i.key_pressed(egui::Key::S),
+            command && i.modifiers.shift && i.key_pressed(egui::Key::S),
         )
     });
     if undo {
@@ -104,6 +104,9 @@ fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
     }
     if save {
         app.save_dialog();
+    }
+    if store {
+        app.open_store_dialog();
     }
 }
 
@@ -132,8 +135,7 @@ fn handle_drops(app: &mut App, ctx: &egui::Context) {
 pub fn run(from: Option<PathBuf>, path: Option<String>) -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1400.0, 860.0])
-            .with_min_inner_size([900.0, 600.0])
+            .with_min_inner_size([880.0, 600.0])
             .with_maximized(true)
             .with_title("Super Champ X2"),
         ..Default::default()

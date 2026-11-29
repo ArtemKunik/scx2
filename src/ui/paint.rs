@@ -8,7 +8,7 @@ use eframe::egui::{
     Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, TextureHandle, Vec2,
 };
 
-use super::ampstyle::{Era, Look};
+use super::ampstyle::Look;
 use super::art::Art;
 use super::theme::*;
 
@@ -41,93 +41,104 @@ pub(super) fn paint_grille(
     model_name: &str,
 ) -> Rect {
     let surface = art.surface(look.era);
-    painter.rect_filled(grille.expand(3.0), 6.0, Color32::from_rgb(7, 7, 7));
-    painter.rect_filled(grille.expand(1.5), 5.0, look.piping.gamma_multiply(0.55));
+    painter.rect_filled(grille, 4.0, Color32::from_rgb(7, 7, 7));
     tile(
         painter,
         grille,
         4.0,
         &surface.grille,
         art.ppp,
-        Color32::WHITE,
+        Color32::from_gray(212),
     );
-    painter.rect_stroke(grille.shrink(1.0), 3.0, stroke(1.0, look.piping));
+    painter.rect_stroke(grille, 4.0, stroke(1.0, Color32::from_white_alpha(18)));
 
-    // The clipped painter keeps these soft shapes on the cloth.
+    // One speaker, dead centre, felt rather than seen.
     let cloth = painter.with_clip_rect(painter.clip_rect().intersect(grille));
-
-    // A 10" speaker sitting behind the cloth, and the panel's cast shadow.
-    let speaker = Rect::from_center_size(
-        grille.center(),
-        Vec2::new(grille.width() * 1.15, grille.height().max(120.0) * 2.4),
+    let radius = (grille.height() * 0.62).min(grille.width() * 0.17);
+    let center = grille.center() + Vec2::new(0.0, 4.0);
+    cloth.circle_stroke(center, radius, stroke(1.0, Color32::from_black_alpha(34)));
+    cloth.circle_stroke(
+        center,
+        radius * 0.88,
+        stroke(1.0, Color32::from_black_alpha(20)),
     );
+    cloth.circle_filled(center, radius * 0.30, Color32::from_black_alpha(24));
     cloth.image(
         art.glow.id(),
-        speaker,
+        Rect::from_center_size(center, Vec2::splat(radius * 2.8)),
         full_uv(),
-        Color32::from_black_alpha(70),
-    );
-    let lip = Rect::from_min_size(grille.min, Vec2::new(grille.width(), 26.0));
-    vertical_gradient(
-        &cloth,
-        lip,
-        Color32::from_black_alpha(150),
-        Color32::TRANSPARENT,
+        Color32::from_black_alpha(34),
     );
 
-    // A small model plate, riveted to the cloth.
-    let plate = Rect::from_min_max(
-        grille.right_bottom() + Vec2::new(-190.0, -48.0),
-        grille.right_bottom() + Vec2::new(-16.0, -14.0),
+    // The model, silkscreened on the cloth at the top centre.
+    let on_silver = matches!(
+        look.cloth,
+        super::ampstyle::Cloth::Silver | super::ampstyle::Cloth::Wheat
+    );
+    let cloth_ink = if on_silver {
+        Color32::from_rgb(58, 54, 49)
+    } else {
+        Color32::from_rgb(224, 216, 200)
+    };
+    spaced(
+        &cloth,
+        Pos2::new(grille.center().x, grille.top() + 18.0),
+        Align2::CENTER_TOP,
+        "SUPER CHAMP X2",
+        medium(8.5),
+        cloth_ink.gamma_multiply(0.75),
+        3.4,
+    );
+
+    // A dark engraved plate, centred on the cloth. It names the voice and is
+    // the way to change it.
+    let plate = Rect::from_center_size(
+        Pos2::new(grille.center().x, grille.bottom() - 36.0),
+        Vec2::new(320.0, 48.0),
     );
     cloth.rect_filled(
-        plate.translate(Vec2::new(0.0, 1.5)).expand(1.0),
+        plate.translate(Vec2::new(0.0, 2.0)).expand(1.0),
         3.0,
-        Color32::from_black_alpha(170),
+        Color32::from_black_alpha(120),
     );
-    cloth.rect_filled(plate, 3.0, Color32::from_rgb(150, 148, 142));
-    // A chrome badge on every era, so the dark panel of a blackface or a
-    // metal amp does not swallow its own name.
-    tile(
-        &cloth,
-        plate.shrink(1.0),
-        2.5,
-        &art.surface(Era::Silverface).panel,
-        art.ppp,
-        Color32::WHITE,
-    );
+    cloth.rect_filled(plate, 3.0, Color32::from_rgb(11, 11, 13));
+    cloth.rect_stroke(plate, 3.0, stroke(1.0, Color32::from_white_alpha(26)));
     spaced(
         &cloth,
-        plate.center_top() + Vec2::new(0.0, 5.0),
+        Pos2::new(plate.center().x, plate.top() + 9.0),
         Align2::CENTER_TOP,
         &model_name.to_uppercase(),
-        semibold(10.5),
-        Color32::from_rgb(28, 26, 24),
-        1.5,
+        semibold(12.0),
+        TEXT,
+        2.2,
     );
     spaced(
         &cloth,
-        plate.center_bottom() + Vec2::new(0.0, -5.0),
+        Pos2::new(plate.center().x, plate.bottom() - 9.0),
         Align2::CENTER_BOTTOM,
         &look.tag().to_uppercase(),
         regular(8.0),
-        Color32::from_rgb(72, 68, 62),
-        0.8,
+        TEXT_3,
+        1.2,
     );
     plate
 }
 
-pub(super) fn full_uv() -> Rect {
-    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
+/// Dim the stage behind a modal window.
+///
+/// This is painted into the background layer, after the panels, so the dialog
+/// windows — which live in the middle layer — stay at full brightness. One
+/// object in the light, everything else recedes.
+pub(super) fn shade(ctx: &eframe::egui::Context, id: &str) {
+    let painter = ctx.layer_painter(eframe::egui::LayerId::new(
+        eframe::egui::Order::Background,
+        eframe::egui::Id::new(id),
+    ));
+    painter.rect_filled(ctx.screen_rect(), 0.0, Color32::from_black_alpha(150));
 }
 
-/// Align to physical pixels so 1:1 textures stay crisp.
-pub(super) fn snapped(rect: Rect, ppp: f32) -> Rect {
-    let min = Pos2::new(
-        (rect.min.x * ppp).round() / ppp,
-        (rect.min.y * ppp).round() / ppp,
-    );
-    Rect::from_min_size(min, rect.size())
+pub(super) fn full_uv() -> Rect {
+    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
 }
 
 /// Fill a rounded rectangle with a repeating texture at 1:1 physical pixels.
