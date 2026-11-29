@@ -22,9 +22,9 @@ Two rules follow from that, and almost every decision in the UI is one of them:
 1. **One object in the light.** On any screen there is exactly one thing the
    eye should land on. When a dialog opens, the stage dims and the dialog
    becomes that object.
-2. **Nothing pretends.** No shadows on flat panels, no gradients on controls,
-   no screws, no faux metal. If a surface is cloth, it is cloth. If it is type,
-   it is type.
+2. **Nothing pretends.** No shadows on flat panels, no gradients on controls, no
+   faux metal on the chrome. If a surface is cloth, it is cloth. If a part is a
+   pedal enclosure with screws, the screws are where the real ones are.
 
 ## The stage
 
@@ -53,7 +53,7 @@ so every machine renders the same object.
 
 ## Colour
 
-Three colours, and a rule for each.
+A small palette, and a rule for each.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ to the amp. The header never changes height and never gains controls as
 features are added; features go into the menu.
 
 **Library rail.** Search at the top with a hairline that turns amber when
-focused (`Ctrl F`, `Esc` to clear). Sections state their name, their count, and
+focused (`Ctrl+F`, `Esc` to clear). Sections state their name, their count, and
 the one action that belongs to them (`IMPORT`, `SAVE VOICE`, `SAVE FX`).
 Rows are a number, a name, and the chain in one muted line. The selected row is
 marked by a 2 pt amber rule at its left edge and a raised fill — no checkbox, no
