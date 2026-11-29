@@ -178,11 +178,14 @@ impl App {
                 .blocks
                 .get(&key.0)
                 .map(|block| block.as_bytes()[key.1]);
-            // The whole amp panel is snapshotted around a block write, so a
-            // difference there can be a stale echo or a hand on a front-panel
-            // knob. Only model/slot/effect changes are worth a warning.
-            let structural = key.0 != Kind::Amp.code() || key.1 < protocol::OFF_PARAMS;
-            if structural && amp.is_some_and(|amp| amp != value) {
+            // Only the bytes that identify a change are worth a warning: the
+            // amp may re-quantise a parameter byte, but a model, the effect's
+            // bypass switch or the slot itself it either kept or did not.
+            let identity = key.1 == protocol::OFF_MODEL
+                || key.1 == protocol::OFF_MODEL + 1
+                || key.1 == protocol::OFF_SLOT
+                || key.1 == protocol::OFF_BYPASS;
+            if identity && amp.is_some_and(|amp| amp != value) {
                 rejected.get_or_insert(key);
             }
         }
@@ -198,6 +201,15 @@ impl App {
                 "The amp did not keep that change: it reports the Clean Channel. \
                  Switch to Channel 2 (and turn its Voice knob off Clean Channel), then try again."
                     .into(),
+            );
+        } else if key.1 == protocol::OFF_MODEL || key.1 == protocol::OFF_MODEL + 1 {
+            // The slot went back to the model it was playing. That is what a
+            // firmware without the model does, so say it instead of leaving
+            // the pedal to disappear on the next dump.
+            self.status = format!(
+                "The amp did not load that {} model, so the slot went back to what it \
+                 was playing. Its firmware may not have that one.",
+                kind.label()
             );
         } else {
             self.status = format!("The amp did not keep the {} change.", kind.label());
@@ -519,6 +531,40 @@ mod tests {
         assert!(
             app.status.contains("stomp"),
             "a refused bypass must be named: {:?}",
+            app.status
+        );
+    }
+
+    #[test]
+    fn a_model_the_amp_does_not_have_is_named() {
+        let mut app = live_app(0x40);
+        // A model the firmware does not know leaves the slot as it was, so the
+        // panel must say why the pedal went away.
+        for dump in [&mut app.dump, &mut app.original] {
+            if let Some(block) = dump
+                .get_mut(BANK_LIVE, 0)
+                .and_then(|preset| preset.ensure_block(Kind::Stomp))
+            {
+                block.set_byte(protocol::OFF_MODEL, 0xba);
+                block.set_byte(protocol::OFF_MODEL + 1, 0);
+            }
+        }
+        app.pending_live.insert(
+            (Kind::Stomp.code(), protocol::OFF_MODEL),
+            crate::ui::app::PendingLive {
+                value: 0xba,
+                seen: Instant::now() - PENDING_TTL - std::time::Duration::from_secs(1),
+            },
+        );
+        let mut incoming = live_preset(0x40);
+        incoming
+            .ensure_block(Kind::Stomp)
+            .expect("the stomp block exists")
+            .set_byte(protocol::OFF_MODEL, 0x3c);
+        app.accept_live(&incoming);
+        assert!(
+            app.status.contains("did not load that stomp model"),
+            "a refused model must be explained: {:?}",
             app.status
         );
     }

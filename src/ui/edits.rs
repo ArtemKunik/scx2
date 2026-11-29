@@ -263,13 +263,17 @@ impl App {
                     );
                 }
             }
-            // The bypass byte is an effect byte, so hold the one we just sent
-            // the same way. Without this a refused toggle would silently flip
-            // the pill back on the next dump instead of saying the amp did not
-            // keep it.
+            // Hold the bytes that identify what an effect is - its model and
+            // its bypass switch - the same way. A model the amp's firmware
+            // does not know, or a write it refuses, then reaches the status
+            // bar instead of the pedal silently reverting on the next dump.
             let seen = Instant::now();
             for change in &changes {
-                if change.kind.has_slot() && change.offset == protocol::OFF_BYPASS {
+                let identity = change.kind.has_model()
+                    && (change.offset == protocol::OFF_MODEL
+                        || change.offset == protocol::OFF_MODEL + 1
+                        || (change.kind.has_slot() && change.offset == protocol::OFF_BYPASS));
+                if identity {
                     self.pending_live.insert(
                         (change.kind.code(), change.offset),
                         PendingLive {

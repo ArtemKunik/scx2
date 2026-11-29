@@ -146,6 +146,11 @@ consistent with the capture but not yet proven on the SCX2:
 2. Open **Effect Parameters** and compare the labels with FUSE's editor.
 3. Turn one knob at a time and run `scx2 learn`; record which offset moves.
 4. Repeat for a delay (Time, Fdbk, Flutter) and a reverb (Level, Decay, Dwell).
+5. Load the stompbox models that have never been seen on an SCX2 - Ranger Boost,
+   Green Box, Orange Box, Black Box and Big Fuzz. Run `scx2 dump` after each
+   one: the stomp model id must come back as the one that was picked. If it does
+   not, the status bar says `The amp did not load that stomp model …` and the
+   model id is missing from this firmware; note it in `docs/parameters.md`.
 
 ### Effect bypass
 

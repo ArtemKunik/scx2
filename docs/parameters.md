@@ -153,6 +153,16 @@ FUSE's fast `19 c3` frame is only verified for the reverb family; see
 
 The full table lives in `src/models.rs` (`effect_params`), and it covers every
 model in the Mustang-wide list, not only the ones this capture happened to use.
+Five stompbox models from the Mustang v.2 list have never been seen on an SCX2:
+Ranger Boost `0x0103`, Green Box `0x00ba`, Orange Box `0x0110`, Black Box
+`0x0111` and Big Fuzz `0x010f`. Their ids come from FUSE's table, and if the
+firmware does not carry one of them the amp simply keeps the model it was
+playing; the editor then reports `The amp did not load that stomp model …`.
+The report from hardware on 2026-11-29 was that Green, Orange and Black Box do
+not take effect. A `scx2 dump` after the load tells the two cases apart: the
+model id coming back unchanged means the amp refused, while the id coming back
+with the pedal silent means the firmware has it and the effect is another
+problem.
 
 The editor makes these blocks editable: click an effect slot to open that
 pedal's focused editor, choose a model (or clear it with `None`), and turn the
