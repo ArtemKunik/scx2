@@ -125,11 +125,17 @@ impl App {
                             });
                             ui.add_space(4.0);
                             for row in rows {
-                                let response = preset_row(ui, row, selected == row.key);
+                                let mut response = preset_row(ui, row, selected == row.key);
+                                let stored = row.key.0 != BANK_LIVE;
+                                if stored {
+                                    response = response.on_hover_text(
+                                        "Click to load this preset into the live buffer",
+                                    );
+                                }
                                 if response.clicked() {
                                     clicked = Some(row.key);
                                 }
-                                if row.key.0 != BANK_LIVE {
+                                if stored {
                                     response.context_menu(|ui| {
                                         if ui.button("Rename…").clicked() {
                                             rename = Some(row.key);
@@ -142,7 +148,12 @@ impl App {
                         ui.add_space(10.0);
                     });
                 if let Some(key) = clicked {
-                    self.selected = key;
+                    // A click switches the amp: the live buffer takes the
+                    // slot's sound. A slot can only be shown as it is when
+                    // there is no live buffer to load it into.
+                    if !self.load_preset(key) {
+                        self.selected = key;
+                    }
                 }
                 if let Some((bank, index)) = rename {
                     self.open_rename_dialog(bank, index);

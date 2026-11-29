@@ -45,12 +45,12 @@ only, **missing** = not in `scx2`, **blocked** = the SCX2/protocol cannot do it,
 | Rename a stored preset | yes | `scx2 rename` is the reference; right-click a stored preset in the editor and choose **Rename…**. Only the name block is written, and the other bytes are compared afterwards. |
 | Save effects / voice sub-presets | yes | Sidebar actions: **Save effects…** (bank 2), **Save voice…** (bank 1 voices 0–15), **Save CH1…** (bank 1 slot 16, Clean Channel, only when channel 1 is selected). |
 | Delete / overwrite a preset | partial | Storing overwrites a slot. FUSE itself says amp presets cannot be deleted, only overwritten. |
-| Preset browser | missing | FUSE filters PC vs. amp presets, browses previous/next, searches and sorts. `scx2` lists the current dump only. |
+| Preset browser | partial | The sidebar lists the current dump and clicking a preset loads it into the live buffer. FUSE also filters PC vs. amp presets, browses previous/next, searches and sorts. |
 | Preset info dialog | missing | No description/tags/genres/author editing. |
 | Backup | partial | `dump` / Save Backup writes a whole-dump JSON. No description, backup list or single-preset selection in the UI. |
 | Restore | yes | `scx2 restore` is the reference; **Restore…** in the editor takes a backup first, writes block by block with progress and cancel, and compares the re-dump with the backup. The backup's live buffer is not written. |
 | Factory restore | missing | FUSE can reset the amp's presets/device state to factory defaults. |
-| Recall a stored preset from the host | blocked | The SCX2 has no host recall command; the front-panel knob is the only way. |
+| Recall a stored preset from the host | partial | There is no host recall frame, so the front-panel knob is the only way to move the amp's own slot pointer. Clicking a stored preset in the sidebar loads its blocks into the live buffer instead: the sound switches and stored memory is untouched. |
 
 ## Device and audio
 

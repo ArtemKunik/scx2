@@ -54,6 +54,7 @@ impl App {
         let current = std::mem::replace(&mut self.dump, previous);
         self.future.push(current);
         self.last_edit = None;
+        self.panel_epoch = self.panel_epoch.wrapping_add(1);
         self.pending_live.clear();
         self.remember_live_diff();
         self.status = "Undo".into();
@@ -66,6 +67,7 @@ impl App {
         let current = std::mem::replace(&mut self.dump, next);
         self.history.push(current);
         self.last_edit = None;
+        self.panel_epoch = self.panel_epoch.wrapping_add(1);
         self.pending_live.clear();
         self.remember_live_diff();
         self.status = "Redo".into();
@@ -244,6 +246,64 @@ impl App {
         if let Some(known) = self.original.get_mut(BANK_LIVE, 0) {
             *known = sent;
         }
+    }
+
+    /// Switch the amp to a preset.
+    ///
+    /// The SCX2 has no host recall, so this copies the slot's blocks into the
+    /// live buffer (retargeted to bank 0) and lets the normal edit path send
+    /// them, exactly as if every knob and every effect had been set by hand.
+    /// Stored memory is never touched. Returns false when there is no live
+    /// buffer or nothing in the slot to copy; the caller then just shows the
+    /// slot as it is.
+    pub(crate) fn load_preset(&mut self, key: (u8, u8)) -> bool {
+        if key.0 == BANK_LIVE {
+            self.selected = (BANK_LIVE, 0);
+            return true;
+        }
+        let Some(source) = self.dump.get(key.0, key.1).cloned() else {
+            return false;
+        };
+        // Do not swap the sound out from under a dialog or a device write.
+        if self.dialog_open() || self.amp_busy() {
+            self.status = "Finish the open dialog or wait for the amp first.".into();
+            return false;
+        }
+        // Nothing in the slot to copy (an amp preset has no modules at all).
+        let has_blocks = [Kind::Amp, Kind::Stomp, Kind::Mod, Kind::Delay, Kind::Reverb]
+            .into_iter()
+            .any(|kind| source.block(kind).is_some());
+        if !has_blocks {
+            return false;
+        }
+        if self.dump.get(BANK_LIVE, 0).is_none() {
+            self.error = Some(
+                "There is no live buffer to switch to. Connect the amp or open a backup.".into(),
+            );
+            return false;
+        }
+        let name = if source.name.is_empty() {
+            format!("{} {}", protocol::bank_label(key.0), key.1)
+        } else {
+            source.name.clone()
+        };
+        // A switch is always its own undo step, never folded into a knob drag.
+        self.last_edit = None;
+        self.begin_edit();
+        let applied = {
+            let live = self
+                .dump
+                .get_mut(BANK_LIVE, 0)
+                .expect("the live buffer was checked above");
+            super::import::apply_modules(live, &source, super::import::Modules::all())
+        };
+        self.selected = (BANK_LIVE, 0);
+        self.panel_epoch = self.panel_epoch.wrapping_add(1);
+        self.status = format!(
+            "Loaded \"{name}\" into the live buffer: {}",
+            applied.join(", ")
+        );
+        true
     }
 
     pub(crate) fn save_backup(&mut self) {

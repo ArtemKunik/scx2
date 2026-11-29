@@ -40,6 +40,17 @@ impl Modules {
     fn any(self) -> bool {
         self.amp || self.stomp || self.modulation || self.delay || self.reverb
     }
+
+    /// Every module: what a full preset switch copies into the live buffer.
+    pub(super) fn all() -> Self {
+        Modules {
+            amp: true,
+            stomp: true,
+            modulation: true,
+            delay: true,
+            reverb: true,
+        }
+    }
 }
 
 pub(crate) struct ImportDialog {

@@ -51,6 +51,10 @@ pub struct App {
     pub(crate) dump: Dump,
     pub(crate) original: Dump,
     pub(crate) selected: (u8, u8),
+    /// Bumped whenever the live buffer is replaced wholesale (a preset load,
+    /// an opened file, an undo). The knobs then snap to their new values
+    /// instead of sweeping the pointer round from the old ones.
+    pub(crate) panel_epoch: u64,
     pub(crate) source: String,
     pub(crate) knobs: Vec<Knob>,
     pub(crate) tx: Option<Sender<Cmd>>,
@@ -151,6 +155,7 @@ impl App {
             dump: Dump::new(),
             original: Dump::new(),
             selected: (BANK_AMP, 1),
+            panel_epoch: 0,
             source: String::new(),
             knobs: vec![
                 Knob {
@@ -231,6 +236,7 @@ impl App {
             Ok(reports) => {
                 self.dump = Dump::from_reports(reports);
                 self.original = self.dump.clone();
+                self.panel_epoch = self.panel_epoch.wrapping_add(1);
                 self.source = "Demo capture from 2021".into();
                 self.status = "Demo presets loaded".into();
                 self.path = None;
@@ -262,6 +268,7 @@ impl App {
             Ok(dump) => {
                 self.dump = dump;
                 self.original = self.dump.clone();
+                self.panel_epoch = self.panel_epoch.wrapping_add(1);
                 self.source = path.display().to_string();
                 self.path = Some(path.to_path_buf());
                 self.history.clear();
@@ -325,16 +332,9 @@ impl App {
                 Ev::Dump(dump) => self.on_dump(dump),
                 Ev::Live(live) => self.on_live(*live),
                 Ev::Knob { offset, value } => self.on_knob(offset, value),
-                Ev::StoreDone {
-                    bank,
-                    index,
-                    outcome,
+                Ev::StoreDone { outcome } | Ev::RenameDone { outcome } => {
+                    self.finish_operation(outcome)
                 }
-                | Ev::RenameDone {
-                    bank,
-                    index,
-                    outcome,
-                } => self.finish_operation(bank, index, outcome),
                 Ev::RestoreProgress { done, total } => self.on_restore_progress(done, total),
                 Ev::RestoreDone(report) => self.on_restore_done(report),
                 Ev::UsbGainDone { outcome } => self.on_usb_gain_done(outcome),
@@ -401,11 +401,13 @@ impl App {
             || self.usb_gain.is_some()
     }
 
-    /// Show the slot an operation wrote, now that the dump has the amp's own
-    /// copy of it, and report what the read-back found.
-    fn finish_operation(&mut self, bank: u8, index: u8, outcome: Result<String, String>) {
+    /// Report what the read-back of an operation found.
+    ///
+    /// The selection is left alone: the panel stays on the live buffer, so the
+    /// sound that was just saved is still the one that can be played and
+    /// edited. The slot's new contents show up in the sidebar.
+    fn finish_operation(&mut self, outcome: Result<String, String>) {
         self.waiting = None;
-        self.selected = (bank, index);
         match outcome {
             Ok(summary) => self.status = summary,
             Err(message) => self.error = Some(message),
@@ -470,6 +472,79 @@ mod tests {
         app.open_store_dialog();
         render(&ctx, &mut app);
         assert!(app.store.is_some());
+    }
+
+    #[test]
+    fn loading_a_stored_preset_fills_the_live_buffer() {
+        use crate::protocol::{Kind, OFF_PARAMS};
+
+        let (_, mut app) = demo_app();
+        let source = app.dump.get(BANK_AMP, 3).cloned().expect("amp 3 exists");
+        let epoch = app.panel_epoch;
+        assert!(app.load_preset((BANK_AMP, 3)));
+        assert_eq!(app.selected, (BANK_LIVE, 0));
+        assert!(
+            app.panel_epoch > epoch,
+            "the panel must snap to the new values"
+        );
+        let live = app.dump.get(BANK_LIVE, 0).expect("the live buffer");
+        for kind in [Kind::Amp, Kind::Stomp, Kind::Mod, Kind::Delay, Kind::Reverb] {
+            match source.block(kind) {
+                Some(from) => {
+                    let to = live
+                        .block(kind)
+                        .unwrap_or_else(|| panic!("{} was not copied", kind.label()));
+                    assert_eq!(
+                        &from.as_bytes()[OFF_PARAMS..],
+                        &to.as_bytes()[OFF_PARAMS..],
+                        "{} bytes differ",
+                        kind.label()
+                    );
+                }
+                None => assert_eq!(
+                    live.block(kind).and_then(|block| block.model()).unwrap_or(0),
+                    0,
+                    "{} should be empty",
+                    kind.label()
+                ),
+            }
+        }
+        assert!(app.status.contains("into the live buffer"), "{}", app.status);
+    }
+
+    #[test]
+    fn loading_an_fx_preset_takes_the_effects_and_leaves_the_amp() {
+        use crate::protocol::Kind;
+
+        let (_, mut app) = demo_app();
+        let source = app.dump.get(BANK_FX, 0).cloned().expect("fx 0 exists");
+        let amp = app
+            .dump
+            .get(BANK_LIVE, 0)
+            .and_then(|live| live.block(Kind::Amp))
+            .map(|block| *block.as_bytes());
+        assert!(app.load_preset((BANK_FX, 0)));
+        assert_eq!(app.selected, (BANK_LIVE, 0));
+        let live = app.dump.get(BANK_LIVE, 0).expect("the live buffer");
+        assert_eq!(
+            live.block(Kind::Amp).map(|block| *block.as_bytes()),
+            amp,
+            "an FX preset has no amp block to copy"
+        );
+        assert_eq!(
+            live.block(Kind::Mod).and_then(|block| block.model()),
+            source.block(Kind::Mod).and_then(|block| block.model()),
+            "the effect chain is copied"
+        );
+    }
+
+    #[test]
+    fn switching_to_the_live_buffer_keeps_it() {
+        let (_, mut app) = demo_app();
+        app.original = app.dump.clone();
+        assert!(app.load_preset((BANK_LIVE, 0)));
+        assert_eq!(app.selected, (BANK_LIVE, 0));
+        assert!(!app.dirty(), "selecting the live buffer changes nothing");
     }
 
     #[test]

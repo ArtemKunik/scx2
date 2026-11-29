@@ -69,17 +69,9 @@ pub(crate) enum Ev {
         value: u8,
     },
     /// A store was sent; `outcome` carries the read-back result.
-    StoreDone {
-        bank: u8,
-        index: u8,
-        outcome: Result<String, String>,
-    },
+    StoreDone { outcome: Result<String, String> },
     /// A rename was sent; `outcome` carries the read-back result.
-    RenameDone {
-        bank: u8,
-        index: u8,
-        outcome: Result<String, String>,
-    },
+    RenameDone { outcome: Result<String, String> },
     /// The USB gain was written; `outcome` carries the read-back result.
     UsbGainDone {
         outcome: Result<String, String>,
@@ -476,11 +468,7 @@ fn run(amp: &Amp, send: &impl Fn(Ev), rx: &Receiver<Cmd>) -> Result<()> {
                             match verify.take() {
                                 Some(Verify::Store { bank, index, name }) => {
                                     let outcome = verify_store(&done.dump, bank, index, &name);
-                                    send(Ev::StoreDone {
-                                        bank,
-                                        index,
-                                        outcome,
-                                    });
+                                    send(Ev::StoreDone { outcome });
                                 }
                                 Some(Verify::Rename {
                                     bank,
@@ -495,11 +483,7 @@ fn run(amp: &Amp, send: &impl Fn(Ev), rx: &Receiver<Cmd>) -> Result<()> {
                                         index,
                                         &name,
                                     );
-                                    send(Ev::RenameDone {
-                                        bank,
-                                        index,
-                                        outcome,
-                                    });
+                                    send(Ev::RenameDone { outcome });
                                 }
                                 Some(Verify::UsbGain { value, before }) => {
                                     let outcome =

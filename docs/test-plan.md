@@ -155,10 +155,32 @@ bytes were put back.
 ### Recall: no host command
 
 The SCX2 treats FUSE's `1c 01 01 <bank> <slot> 00 01` as a state read; type
-bytes `0x00`, `0x02` and `0x04` get no reply. The front-panel preset knob is the
-only way to load a slot. Do **not** write a preset's blocks to bank 0 to fake a
-recall: on this amp that edits the currently selected preset slot and can
-overwrite stored memory. `scx2 recall` is read-only for that reason.
+bytes `0x00`, `0x02` and `0x04` get no reply, and after that frame the amp's
+"current slot" pointer can move. Do **not** send it to fake a recall. `scx2
+recall` is read-only for that reason.
+
+The editor's preset list therefore switches the **live buffer** instead: the
+slot's amp, stomp, mod, delay and reverb blocks are copied into bank 0 and sent
+the way every edit is sent (`1c c3 …` plus `1c 03`, direct control for the panel
+knobs). Step 4 proved those writes reach RAM only — a power cycle restores the
+stored preset — and no recall frame is sent, so the amp's own slot pointer stays
+where the front panel put it.
+
+### Preset switching from the editor
+
+1. With the amp connected and the Live Buffer playing, click a stored amp
+   preset. The status bar must read `Loaded "<name>" into the live buffer: …`,
+   the sidebar must select the Live Buffer, and the panel must show that slot's
+   voice, cabinet, knobs and effect models at once. The knob pointers must snap
+   to the new values, not sweep round from the old ones.
+2. The amp must sound like that preset. A fresh `scx2 dump` must report the same
+   live-buffer bytes, and the slot itself must be byte-identical to the dump
+   taken before the click.
+3. Click an FX preset: the modulation/delay/reverb set must switch and the amp
+   voice must stay, because bank 2 slots carry no amp block.
+4. Turn a knob right after a switch: it must edit the live buffer and the same
+   slot must still be unchanged.
+5. Power-cycle and confirm every stored preset survived.
 
 ### Persistence: verified 2026-11-04
 
@@ -179,8 +201,9 @@ The frame is the verified one; this checklist covers the dialog around it.
    grid shows every stored name.
 2. Pick a named slot: **Replaces** must name it and the backup box must be
    ticked. Export the backup and confirm the `.fuse` file opens in the editor.
-3. Save. The status bar must read `read-back matches`, the sidebar must select
-   the written slot, and its name must be the one in the dialog.
+3. Save. The status bar must read `read-back matches`; the panel must stay on
+   the Live Buffer (so the sound is still playable) and the sidebar must show
+   the dialog's name in the written slot.
 4. Change the volume, save to the same slot again, and confirm the read-back
    matches and the slot shows the new value.
 5. Type a name longer than 32 bytes: **Trim to 32** must appear and the Save

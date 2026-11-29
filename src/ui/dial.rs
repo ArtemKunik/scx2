@@ -31,6 +31,9 @@ pub(super) struct Setting<'a> {
     pub(super) value: &'a mut u8,
     pub(super) baseline: u8,
     pub(super) editable: bool,
+    /// Changes when the panel is replaced wholesale, which snaps the pointer
+    /// instead of sweeping it from the previous preset's value.
+    pub(super) epoch: u64,
 }
 
 pub(super) fn knob_widget(
@@ -46,9 +49,10 @@ pub(super) fn knob_widget(
         value,
         baseline,
         editable,
+        epoch,
     } = setting;
     let center = slot.center_top() + Vec2::new(0.0, 20.0 + DIAL_R);
-    let id = Id::new(("knob", knob.offset));
+    let id = Id::new(("knob", knob.offset, epoch));
     let voice = (44..=46).contains(&knob.offset);
     let range = if voice { 13.0 } else { 255.0 };
 
@@ -172,7 +176,7 @@ pub(super) fn knob_widget(
     } else {
         (
             CursorIcon::Default,
-            "Stored on the amp. Choose Live Buffer to turn this knob.",
+            "Stored on the amp. Load the preset to turn this knob.",
         )
     };
     let value_text = format!("{} / 10", scale10(*value));

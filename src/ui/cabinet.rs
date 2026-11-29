@@ -165,6 +165,7 @@ impl App {
                     value: &mut frame[knob.offset],
                     baseline: baseline[knob.offset],
                     editable,
+                    epoch: self.panel_epoch,
                 },
             );
             if response.dragged() {
@@ -241,7 +242,7 @@ impl App {
             plate_anchor = Some((plate.clone(), egui::AboveOrBelow::Above));
         } else {
             plate.on_hover_text(format!(
-                "{name} — choose the Live Buffer to change the voice."
+                "{name} — load this preset to change the voice."
             ));
         }
 

@@ -11,10 +11,11 @@ protocol over USB. This project talks to it directly.
 > `.fuse` import/export, **store**, **rename** and **restore** work, and a saved
 > slot survives a power cycle. Store and rename also work from the editor, which
 > reads the slot back after each write; a restore re-dumps and compares every
-> slot with the file. Recall is read-only: the SCX2 has no host preset-load
-> command, so the front-panel knob is the only way to load a slot. Writes stay
-> dry-run unless you pass `--yes`. The decoder is also covered by tests against
-> a real FUSE capture.
+> slot with the file. There is no host preset-load command, so the front-panel
+> knob is the only way to recall a slot on the amp; the editor's preset list
+> switches the **live buffer** instead, by copying the slot's blocks into it
+> (stored memory is untouched). Writes stay dry-run unless you pass `--yes`. The
+> decoder is also covered by tests against a real FUSE capture.
 > See [docs/test-plan.md](docs/test-plan.md).
 
 ## Commands
@@ -189,9 +190,10 @@ can be removed.
 
 The knobs stay in sync with the amp. Turning a knob on the amp moves it on
 screen, and dragging one on the Live Buffer changes the sound straight away, so
-there is no write button. Stored presets are read-only in place: edit the live
-buffer, then use **Save to Amp…** to write the slot it should live in. Without
-an amp you can edit a backup and save it.
+there is no write button. Clicking a stored preset in the sidebar switches to
+it: its blocks are copied into the live buffer, so the amp plays that sound and
+every knob becomes editable again. The slot itself is only written by **Save to
+Amp…**. Without an amp you can edit a backup and save it.
 
 ## Build
 
