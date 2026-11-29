@@ -352,6 +352,13 @@ reconnect; no other block changes.
 
 **Goal:** FUSE's Preset Info dialog: description, tags, genres, author.
 
+**State:** shipped (2026-11-06). Right-click a stored preset → **Preset Info…**:
+description, tags, author, genre plus two sub-genres, a 0–5 rating and comments.
+The device name and slot are shown read-only. The info is stored in the
+backup's per-preset `info` object, never in a block: JSON save, reload and
+copy keep it, and a `.fuse` export keeps only the device name (open question 4).
+Info edits mark the dump dirty and are one undo step.
+
 **Storage:** local library metadata (sidecar/index), not device bytes. The
 32-byte device name remains the only name the amp stores.
 
@@ -548,6 +555,11 @@ replacement. Do not build network code for a dead service.
 8. SAVE CH1 is wired to amp slot 16 because the capture has `Clean Channel`
    (`0x00eb`) there. Confirm on hardware that FUSE's SAVE CH1 is a store to
    amp 16 and that channel 1 must be selected first.
+9. Is there a host frame for switching between channel 1 and channel 2? The
+   amp ignores amp/stomp block writes while `0x00eb` is live (measured
+   2026-11-06), so the editor asks the person to press the front-panel Channel
+   button. A frame that switches channels would make voice and stomp loads one
+   action instead of two.
 
 ## 8. Suggested order
 

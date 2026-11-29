@@ -82,24 +82,41 @@ impl App {
         } else {
             ""
         };
-        let place = match key.0 {
-            BANK_LIVE => {
-                if dirty {
-                    "What the amp is playing now · unsaved edits".to_string()
-                } else {
-                    "What the amp is playing now".to_string()
-                }
-            }
-            BANK_AMP => format!("Amp preset {}{saved}", key.1),
-            BANK_FX => format!("FX preset {}{saved}", key.1),
-            _ => String::new(),
+        let (place, place_ink) = if !self.connected {
+            (format!("Not connected — {}", self.source), ERROR)
+        } else if self.on_clean_channel() {
+            (
+                "Clean Channel — switch to a Channel 2 voice for stompboxes and amp models"
+                    .to_string(),
+                AMBER,
+            )
+        } else {
+            (
+                match key.0 {
+                    BANK_LIVE => {
+                        if dirty {
+                            "What the amp is playing now · unsaved edits".to_string()
+                        } else {
+                            "What the amp is playing now".to_string()
+                        }
+                    }
+                    BANK_AMP => format!("Amp preset {}{saved}", key.1),
+                    BANK_FX => format!("FX preset {}{saved}", key.1),
+                    _ => String::new(),
+                },
+                TEXT_2,
+            )
         };
 
         ui.horizontal_centered(|ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.label(egui::RichText::new(title).font(semibold(20.0)).color(TEXT));
-                ui.label(egui::RichText::new(place).font(regular(11.5)).color(TEXT_2));
+                ui.label(
+                    egui::RichText::new(place)
+                        .font(regular(11.5))
+                        .color(place_ink),
+                );
             });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

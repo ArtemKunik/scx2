@@ -8,6 +8,7 @@ use crate::protocol::{self, Kind, BANK_LIVE};
 use crate::{fuse, models, params};
 
 use super::app::PendingLive;
+use super::import::{apply_modules, Modules};
 use super::worker::Cmd;
 use super::App;
 
@@ -24,9 +25,45 @@ impl App {
         protocol::diff_dumps(&self.original, &self.dump)
     }
 
+    /// True when the amp is playing channel 1, the clean tube channel.
+    ///
+    /// Channel 1 is not a DSP voice: the amp ignores writes to its amp and
+    /// stomp blocks, and only the effects section (mod, delay, reverb) answers.
+    /// The app uses this to explain why a voice or stompbox did not load
+    /// instead of letting it vanish on the next dump.
+    pub(crate) fn on_clean_channel(&self) -> bool {
+        self.connected
+            && self
+                .dump
+                .live()
+                .and_then(|live| live.block(Kind::Amp))
+                .and_then(|block| block.model())
+                == Some(models::CLEAN_CHANNEL_MODEL)
+    }
+
+    fn note_clean_channel(&mut self, what: &str) {
+        self.error = Some(format!(
+            "The amp reports the Clean Channel. Switch to Channel 2 with the amp's Channel \
+             button (and turn its Voice knob off Clean Channel), then change the {what}."
+        ));
+    }
+
     /// True when the dump differs from the last opened/saved/amp state.
+    ///
+    /// Library metadata counts too: it is saved in the backup, so losing it on
+    /// close would be the same kind of loss as an unsent knob move.
     pub(crate) fn dirty(&self) -> bool {
-        !self.pending().is_empty()
+        !self.pending().is_empty() || self.metadata_edited()
+    }
+
+    /// True when a preset's info differs from the last loaded/saved copy.
+    fn metadata_edited(&self) -> bool {
+        self.dump.presets().any(|preset| {
+            self.original
+                .get(preset.bank, preset.index)
+                .map(|original| original.info != preset.info)
+                .unwrap_or(true)
+        })
     }
 
     /// Snapshot the dump before an edit, coalescing a continuous drag.
@@ -269,11 +306,13 @@ impl App {
             self.status = "Finish the open dialog or wait for the amp first.".into();
             return false;
         }
-        // Nothing in the slot to copy (an amp preset has no modules at all).
-        let has_blocks = [Kind::Amp, Kind::Stomp, Kind::Mod, Kind::Delay, Kind::Reverb]
-            .into_iter()
-            .any(|kind| source.block(kind).is_some());
-        if !has_blocks {
+        // Only the blocks the slot actually carries are copied. A stored amp
+        // preset reports its amp and stomp blocks but not its mod/delay/reverb,
+        // so clearing those would silently drop the effects that are on the
+        // amp right now. A block the slot does carry (an FX preset's reverb,
+        // say) is copied even when it is the "None" model.
+        let carried = Modules::carried(&source);
+        if !carried.any() {
             return false;
         }
         if self.dump.get(BANK_LIVE, 0).is_none() {
@@ -295,14 +334,26 @@ impl App {
                 .dump
                 .get_mut(BANK_LIVE, 0)
                 .expect("the live buffer was checked above");
-            super::import::apply_modules(live, &source, super::import::Modules::all())
+            apply_modules(live, &source, carried)
         };
         self.selected = (BANK_LIVE, 0);
         self.panel_epoch = self.panel_epoch.wrapping_add(1);
-        self.status = format!(
-            "Loaded \"{name}\" into the live buffer: {}",
-            applied.join(", ")
-        );
+        let unreported = source.block(Kind::Mod).is_none()
+            && source.block(Kind::Delay).is_none()
+            && source.block(Kind::Reverb).is_none();
+        self.status = if unreported {
+            // Say why the effect slots kept the previous preset's pedals: the
+            // amp's stored slots do not carry them in a dump.
+            format!(
+                "Loaded \"{name}\" into the live buffer: {} (the amp does not report the slot's effects)",
+                applied.join(", ")
+            )
+        } else {
+            format!(
+                "Loaded \"{name}\" into the live buffer: {}",
+                applied.join(", ")
+            )
+        };
         true
     }
 
@@ -335,6 +386,10 @@ impl App {
     /// had, so switching from a chorus to a phaser does not inherit the
     /// chorus's rate and depth.
     pub(crate) fn set_effect_model(&mut self, kind: Kind, model: u16) {
+        if kind == Kind::Stomp && model != 0 && self.on_clean_channel() {
+            self.note_clean_channel("stompbox");
+            return;
+        }
         self.begin_edit();
         let (bank, index) = self.selected;
         let before = self.dump.get(bank, index).cloned();
@@ -389,6 +444,13 @@ impl App {
     }
 
     pub(crate) fn apply_edit(&mut self, kind: Kind, offset: usize, value: u8) {
+        // Channel 1 is the analogue clean channel. The amp accepts these
+        // frames but does not apply them to the DSP, so a local edit would
+        // only last until the next dump. Say so instead.
+        if kind == Kind::Amp && self.on_clean_channel() {
+            self.note_clean_channel("amp voice or control");
+            return;
+        }
         let (bank, index) = self.selected;
         let unchanged = self
             .dump
@@ -498,5 +560,109 @@ impl App {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{Message, Preset, AMP_TO_HOST, FRAME_MARKER, REPORT_SIZE};
+
+    fn amp_app(model: u16, voice: u8) -> App {
+        let ctx = eframe::egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        let mut raw = [0u8; REPORT_SIZE];
+        raw[0] = FRAME_MARKER;
+        raw[1] = AMP_TO_HOST;
+        raw[2] = Kind::Amp.code();
+        raw[6] = 1;
+        let [low, high] = model.to_le_bytes();
+        raw[protocol::OFF_MODEL] = low;
+        raw[protocol::OFF_MODEL + 1] = high;
+        raw[44..=46].fill(voice);
+        let mut live = Preset::new(BANK_LIVE, 0);
+        live.add(Message::from_bytes(raw).expect("a valid amp block"));
+        let mut app = App::fresh(ctx);
+        app.dump.insert(live.clone());
+        app.original.insert(live);
+        app.selected = (BANK_LIVE, 0);
+        app.connected = true;
+        app.synced = true;
+        app
+    }
+
+    fn channel_one_app() -> App {
+        amp_app(models::CLEAN_CHANNEL_MODEL, 0)
+    }
+
+    #[test]
+    fn channel_one_refuses_a_stompbox_model() {
+        let mut app = channel_one_app();
+        assert!(app.on_clean_channel());
+        app.set_effect_model(Kind::Stomp, 0x00ba);
+        let model = app
+            .dump
+            .get(BANK_LIVE, 0)
+            .and_then(|preset| preset.block(Kind::Stomp))
+            .and_then(|block| block.model());
+        assert_eq!(model, None, "the amp would ignore it on channel 1");
+        assert!(
+            app.error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("Clean Channel"),
+            "the error must name the channel"
+        );
+    }
+
+    #[test]
+    fn channel_one_refuses_an_amp_control() {
+        let mut app = channel_one_app();
+        app.apply_edit(Kind::Amp, protocol::OFF_MODEL, 0x67);
+        let model = app
+            .dump
+            .get(BANK_LIVE, 0)
+            .and_then(|preset| preset.block(Kind::Amp))
+            .and_then(|block| block.model());
+        assert_eq!(model, Some(models::CLEAN_CHANNEL_MODEL));
+        assert!(app.error.is_some());
+    }
+
+    #[test]
+    fn a_voice_edit_sends_the_model_and_voice_bytes_together() {
+        let mut app = amp_app(0x0079, 0x0b); // British '70s
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.tx = Some(tx);
+        app.apply_edit(Kind::Amp, 44, 3); // '65 Deluxe
+        app.send_live_edits();
+
+        let frame = match rx.try_recv() {
+            Ok(Cmd::Block { code, frame }) if code == Kind::Amp.code() => frame,
+            Ok(_) => panic!("a block write was expected"),
+            Err(error) => panic!("no block write was sent: {error:?}"),
+        };
+        assert_eq!(frame[1], protocol::HOST_CONTROL);
+        assert_eq!(
+            &frame[protocol::OFF_MODEL..protocol::OFF_MODEL + 2],
+            &[0x53, 0x00]
+        );
+        assert_eq!(&frame[44..=46], &[3, 3, 3]);
+    }
+
+    #[test]
+    fn channel_one_still_loads_the_effects_section() {
+        let mut app = channel_one_app();
+        app.set_effect_model(Kind::Reverb, 0x003a);
+        let model = app
+            .dump
+            .get(BANK_LIVE, 0)
+            .and_then(|preset| preset.block(Kind::Reverb))
+            .and_then(|block| block.model());
+        assert_eq!(
+            model,
+            Some(0x003a),
+            "mod, delay and reverb work on channel 1"
+        );
+        assert!(app.error.is_none());
     }
 }

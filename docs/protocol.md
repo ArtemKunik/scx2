@@ -163,6 +163,27 @@ but `scx2 diff` will show it after any write session.
 The UI and `scx2 apply` / `scx2 restore` send the execute frame automatically;
 `--no-execute` disables it for experiments.
 
+### Channel 1 is not a DSP target
+
+Measured on hardware (2026-11-06, firmware `May 30 2013`): while the live amp
+block reports `Clean Channel` (`0x00eb`, voice `0x00`), the amp acknowledges
+block writes to the amp (`0x05`) and stomp (`0x06`) blocks but does not apply
+them. A fresh dump still reports `0x00eb` and an empty stomp, and direct-control
+parameter writes to the same model also report "no change". Mod, delay and
+reverb blocks **do** apply on channel 1.
+
+This is the amp's analogue clean channel, not a DSP voice. Channel 2 (the
+front-panel **Channel** button or the footswitch) and one of its modelling
+voices must be selected before a voice or stompbox will load. There is no host
+frame for that switch in the captures; the editor detects `0x00eb` and explains
+it instead of sending a write that the amp will ignore.
+
+The USB live buffer carries the Channel 2 DSP state. The audible channel is
+selected on the amp itself and is not reported in the captures, so the editor
+cannot tell whether the player is hearing Channel 1 or Channel 2. If a voice
+change is reported by the dump but not heard, the amp's **Channel** button is
+the place to look.
+
 ## Bypassing an effect
 
 Verified on hardware (2026-11-04): FUSE has a fast bypass frame that needs no
@@ -244,7 +265,7 @@ Other reports:
 | --- | --- | --- |
 | `00 00 05 <status>` | answer to a direct-control write, about 1 ms later; 0 means accepted. The value is not echoed | measured |
 | `05 01 <module> <model lo> <model hi> <index> <index> 01 00 <value lo> <value hi>` | one effect parameter; `<module>` was 5 for delay and 6 for reverb, `<index>` is block offset `32 + index`, and `round(value / 257)` is the byte | decoded from the capture |
-| `1d 01 <index> <position>` | selector knob position (`index` 1/2, positions 6/5 with `'65 Deluxe` live) | sent at the end of a dump; whether they also arrive when the knob turns is untested |
+| `1d 01 <index> <position>` | selector knob position. `index` 1 is the Voice knob, 2 the FX-select knob. `position` is the 4-bit Grey code of the 1-based voice position: `0x00` Clean Channel, `0x03` '57 Deluxe, `0x06` '65 Deluxe, `0x0a` British '70s. | sent at the end of a dump; whether they also arrive when the knob turns is untested |
 | `1f 01 00 <n> ...` | state summary before the block stream; the payload after the marker is not decoded | marker known, payload unknown |
 
 `ff c5`, which FUSE uses to ask for the current preset only, returns the full

@@ -40,9 +40,24 @@ impl App {
                 ui.add_space(12.0);
                 self.tuner_display(ui);
                 if action.is_some() {
+                    // A device picked by hand, or a rescan: give the automatic
+                    // amp-input switch another chance.
+                    self.amp_input_tried = false;
                     self.tuner.start(action.flatten());
                 }
             });
+        // On Windows the amp's capture endpoint can be disabled, and then it is
+        // not in the input list at all. The first time the tuner lands on some
+        // other input, switch the amp's USB input on and restart on it, so the
+        // tuner tunes the amp without a trip to the Sound control panel.
+        if crate::endpoint::can_enable()
+            && !self.amp_input_tried
+            && self.tuner.status == Status::Running
+            && !self.tuner.using_amp()
+        {
+            self.amp_input_tried = true;
+            self.start_amp_input();
+        }
     }
 
     /// Returns `Some(Some(device))` to open a device, `Some(None)` for auto.

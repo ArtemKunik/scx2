@@ -99,6 +99,18 @@ stored preset, because this only writes the live buffer.
 Confirmed on 2026-11-03: voice index 44 went `0x03` -> `0x00` -> `0x03` with
 matching dumps. `--no-execute` reproduces the earlier "amp ignores it" case.
 
+### Channel 1 is not writable (verified 2026-11-06)
+
+With the amp on channel 1, the live amp block reports `Clean Channel`
+(`0x00eb`). Sending it a different voice, a different amp model, or a stompbox
+block is acknowledged but not applied: a fresh dump still shows `0x00eb` and an
+empty stomp. Mod, delay and reverb writes do apply. Press the front-panel
+**Channel** button to select channel 2 before testing voice or stomp loads.
+
+The editor now shows an amber "Clean Channel" line and refuses those edits,
+so a test should check that the line appears and that the Green Box picker
+explains the switch instead of silently reverting after the next dump.
+
 ## 5. Capture a FUSE edit + save (optional but very useful)
 
 If you still have a way to run FUSE, record USBPcap while you change a
@@ -171,16 +183,20 @@ where the front panel put it.
 1. With the amp connected and the Live Buffer playing, click a stored amp
    preset. The status bar must read `Loaded "<name>" into the live buffer: …`,
    the sidebar must select the Live Buffer, and the panel must show that slot's
-   voice, cabinet, knobs and effect models at once. The knob pointers must snap
-   to the new values, not sweep round from the old ones.
-2. The amp must sound like that preset. A fresh `scx2 dump` must report the same
+   voice, cabinet and knob positions at once. The knob pointers must snap to the
+   new values, not sweep round from the old ones.
+2. A stored amp slot reports only its amp and stomp blocks, so the status must
+   say `the amp does not report the slot's effects` and the mod, delay and
+   reverb slots must keep exactly what was on the amp before the click — they
+   must not be cleared.
+3. The amp must sound like that preset. A fresh `scx2 dump` must report the same
    live-buffer bytes, and the slot itself must be byte-identical to the dump
    taken before the click.
-3. Click an FX preset: the modulation/delay/reverb set must switch and the amp
+4. Click an FX preset: the modulation/delay/reverb set must switch and the amp
    voice must stay, because bank 2 slots carry no amp block.
-4. Turn a knob right after a switch: it must edit the live buffer and the same
+5. Turn a knob right after a switch: it must edit the live buffer and the same
    slot must still be unchanged.
-5. Power-cycle and confirm every stored preset survived.
+6. Power-cycle and confirm every stored preset survived.
 
 ### Persistence: verified 2026-11-04
 
@@ -292,6 +308,19 @@ The frame is the verified one; this checklist covers the dialog around it.
    is written.
 7. If the amp ignores the block write, capture the FUSE interaction and adjust
    the direction/execute bytes before shipping.
+
+### Preset info (M4.2)
+
+1. Right-click a stored preset → **Preset Info…**. The header must show the
+   device name and slot read-only.
+2. Fill description, author, tags (comma separated), genre, both sub-genres, a
+   rating and comments. Save: the title dot must appear.
+3. **Save As** a JSON backup and reopen it. Every field must come back, and the
+   device blocks must be byte-identical to before.
+4. Save As a `.fuse` and reopen it: the device name and sound survive, but the
+   info is not part of `.fuse`; the dot stays until the info is saved in a
+   backup.
+5. Undo after saving info: the previous fields must come back.
 
 ### MIDI foot controller (M8.1)
 

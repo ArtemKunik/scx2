@@ -17,6 +17,7 @@ use crate::tuner::Tuner;
 
 use super::art::Art;
 use super::import::ImportDialog;
+use super::info::PresetInfoDialog;
 use super::rename::RenameDialog;
 use super::restore::RestoreDialog;
 use super::store::StoreDialog;
@@ -90,6 +91,8 @@ pub struct App {
     pub(crate) amp_job: Option<crate::endpoint::EnableJob>,
     /// What the last attempt reported, shown under the tuner header.
     pub(crate) amp_note: Option<String>,
+    /// Whether the tuner has already tried to switch the amp's USB input on.
+    pub(crate) amp_input_tried: bool,
     pub(crate) art: Option<Rc<Art>>,
     /// Undo/redo snapshots of the whole dump.
     pub(crate) history: Vec<Dump>,
@@ -108,6 +111,8 @@ pub struct App {
     pub(crate) import: Option<ImportDialog>,
     /// The "USB Gain" dialog, when it is open.
     pub(crate) usb_gain: Option<UsbGainDialog>,
+    /// The "Preset Info" dialog, when it is open.
+    pub(crate) info: Option<PresetInfoDialog>,
     /// The "Restore Backup" dialog, when it is open or running.
     pub(crate) restore: Option<RestoreDialog>,
     /// A device operation the worker has not confirmed yet, and what it was.
@@ -207,6 +212,7 @@ impl App {
             recorder: Recorder::new(),
             amp_job: None,
             amp_note: None,
+            amp_input_tried: false,
             art: None,
             history: Vec::new(),
             future: Vec::new(),
@@ -217,6 +223,7 @@ impl App {
             rename: None,
             import: None,
             usb_gain: None,
+            info: None,
             restore: None,
             waiting: None,
             synced_at: None,
@@ -399,6 +406,7 @@ impl App {
             || self.restore_dialog_open()
             || self.import.is_some()
             || self.usb_gain.is_some()
+            || self.info.is_some()
     }
 
     /// Report what the read-back of an operation found.
@@ -480,6 +488,7 @@ mod tests {
 
         let (_, mut app) = demo_app();
         let source = app.dump.get(BANK_AMP, 3).cloned().expect("amp 3 exists");
+        let before = app.dump.get(BANK_LIVE, 0).cloned().expect("the live buffer");
         let epoch = app.panel_epoch;
         assert!(app.load_preset((BANK_AMP, 3)));
         assert_eq!(app.selected, (BANK_LIVE, 0));
@@ -501,10 +510,12 @@ mod tests {
                         kind.label()
                     );
                 }
+                // A stored amp slot does not report its effects, so they must
+                // be left exactly as they were rather than cleared.
                 None => assert_eq!(
-                    live.block(kind).and_then(|block| block.model()).unwrap_or(0),
-                    0,
-                    "{} should be empty",
+                    live.block(kind).map(|block| *block.as_bytes()),
+                    before.block(kind).map(|block| *block.as_bytes()),
+                    "{} must be left alone",
                     kind.label()
                 ),
             }

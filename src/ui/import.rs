@@ -37,18 +37,23 @@ impl Modules {
         }
     }
 
-    fn any(self) -> bool {
+    pub(super) fn any(self) -> bool {
         self.amp || self.stomp || self.modulation || self.delay || self.reverb
     }
 
-    /// Every module: what a full preset switch copies into the live buffer.
-    pub(super) fn all() -> Self {
+    /// The modules a preset actually carries.
+    ///
+    /// A dump has five blocks for the live buffer, but a stored amp slot only
+    /// reports its amp and stomp blocks: the amp keeps a slot's mod, delay and
+    /// reverb to itself. Ticking only what is there keeps a preset switch from
+    /// clearing effects the amp never told us about.
+    pub(super) fn carried(preset: &Preset) -> Self {
         Modules {
-            amp: true,
-            stomp: true,
-            modulation: true,
-            delay: true,
-            reverb: true,
+            amp: preset.block(Kind::Amp).is_some(),
+            stomp: preset.block(Kind::Stomp).is_some(),
+            modulation: preset.block(Kind::Mod).is_some(),
+            delay: preset.block(Kind::Delay).is_some(),
+            reverb: preset.block(Kind::Reverb).is_some(),
         }
     }
 }

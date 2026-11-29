@@ -13,4 +13,3 @@ __pycache__/
 .hermes.db-*
 .hermes.pid
 .hermes.index.lock
-
