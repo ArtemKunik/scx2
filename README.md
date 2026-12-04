@@ -58,8 +58,10 @@ Get the latest build from the
 | --- | --- |
 | Linux x86-64 | `scx2-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Windows x86-64 | `scx2-<version>-x86_64-pc-windows-msvc.zip` |
+| macOS Apple Silicon | `scx2-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `scx2-<version>-x86_64-apple-darwin.tar.gz` |
 
-Each release also carries `SHA256SUMS` covering both archives.
+Each release also carries `SHA256SUMS` covering every archive.
 
 ### Linux
 
@@ -78,6 +80,21 @@ Ubuntu 22.04, so it runs on Ubuntu 22.04+, Debian 12 and anything newer.
 Unzip and run `scx2.exe`. Nothing to install and no runtime to download. The
 executable is not code-signed, so SmartScreen may ask once: **More info → Run
 anyway**.
+
+### macOS
+
+```console
+tar xzf scx2-*-aarch64-apple-darwin.tar.gz     # x86_64 on an Intel Mac
+cd scx2-*/
+./scx2
+```
+
+The binary is not code-signed or notarized, so Gatekeeper may refuse the first
+launch: right-click the binary and choose **Open**, or clear the download flag
+with `xattr -d com.apple.quarantine scx2`. The builds come from GitHub's macOS
+15 runners; older macOS versions usually work but are untested. There is no
+`.app` bundle yet — run it from a terminal, or drag the binary into
+`/Applications`.
 
 ## Getting started
 
@@ -114,6 +131,10 @@ target/release/scx2
 
 On Linux the editor also needs ALSA's development headers: `sudo apt install
 libasound2-dev`, or `alsa-lib-devel` on Fedora and `alsa-lib` on Arch.
+
+On macOS nothing else is needed: the Xcode Command Line Tools supply the
+compiler and the CoreAudio, CoreMIDI and IOKit frameworks that `cpal`, `midir`
+and `hidapi` link against. Install them once with `xcode-select --install`.
 
 ## Documentation
 

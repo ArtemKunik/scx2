@@ -1,8 +1,8 @@
 name: build
 
-# Builds the scx2 editor binary for Linux and Windows, uploads them as workflow
-# artifacts on every run, and attaches them to a GitHub Release when a v* tag
-# is pushed.
+# Builds the scx2 editor binary for Linux, Windows and macOS, uploads them as
+# workflow artifacts on every run, and attaches them to a GitHub Release when a
+# v* tag is pushed.
 
 on:
   push:
@@ -35,6 +35,17 @@ jobs:
           - name: windows-x86_64
             os: windows-latest
             target: x86_64-pc-windows-msvc
+          # Apple Silicon. macos-14 and older arm64 images are retired; the
+          # editor links the runner's SDK, so build on the oldest one we
+          # support.
+          - name: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+          # The last Intel image GitHub Actions offers, available until the
+          # macOS 15 runner retires in fall 2027.
+          - name: macos-x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
 
     steps:
       - uses: actions/checkout@v4
