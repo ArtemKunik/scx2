@@ -10,6 +10,12 @@ default = ["ui"]
 ui = ["dep:eframe", "dep:rfd", "tuner", "midi"]
 tuner = ["dep:cpal", "dep:windows", "dep:hound"]
 midi = ["dep:midir"]
+# Android: expose the business-logic core to Kotlin via UniFFI. The desktop
+# UI, audio and MIDI crates are left out; the Kotlin side owns USB Host HID.
+android = ["dep:uniffi"]
+# Builds the uniffi-bindgen helper from the same crate; used by
+# android/build-rust.sh to generate the Kotlin bindings. Not part of the app.
+uniffi-cli = ["dep:uniffi", "uniffi/cli"]
 
 [dependencies]
 anyhow = "1"
@@ -22,10 +28,13 @@ rfd = { version = "0.17", optional = true }
 roxmltree = "0.20"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+uniffi = { version = "0.32", optional = true }
 
 # Windows builds use the in-tree hidapi C backend (setupapi), which needs no
 # extra system packages.
-[target.'cfg(not(target_os = "linux"))'.dependencies]
+# Android has no hidapi: the Kotlin side owns USB Host HID, so the crate is
+# left out of the cdylib entirely.
+[target.'cfg(all(not(target_os = "linux"), not(target_os = "android")))'.dependencies]
 hidapi = "2"
 
 # Linux hidapi's default backend needs libudev headers. The pure-Rust
@@ -42,10 +51,22 @@ windows = { version = "0.54", optional = true, features = [
     "Win32_UI_Shell_PropertiesSystem",
 ] }
 
+# The core is also a cdylib so the Android app can load it through UniFFI.
+# Desktop binaries and tests still link the rlib; the extra .so costs a little
+# build time but keeps one manifest for both targets.
 [lib]
 name = "scx2"
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "scx2"
 path = "src/main.rs"
+
+# Helper binary for the Android build:
+# `cargo run --no-default-features --features uniffi-cli --bin uniffi-bindgen
+#  -- generate --library <libscx2.so> --language kotlin --out-dir <dir>`.
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["uniffi-cli"]

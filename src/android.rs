@@ -1,0 +1,574 @@
+//! UniFFI surface for the Android app.
+//!
+//! The Kotlin side owns the USB Host HID connection (Android's `UsbManager`)
+//! and calls into this module for every frame it sends to the amp and every
+//! report it receives. All the protocol knowledge — frame construction,
+//! report parsing, dump assembly, preset handling, model names, direct-control
+//! magic values — lives here in Rust and is shared with the desktop editor.
+//!
+//! The desktop `transport` module (hidapi) is not exposed: Android has no
+//! hidapi, and the Kotlin `UsbDeviceConnection` is the transport instead.
+
+use std::sync::{Arc, Mutex};
+
+use crate::models;
+use crate::params;
+use crate::protocol::{self, Dump, Kind, Message, Preset, PresetInfo, REPORT_SIZE};
+
+// ---------------------------------------------------------------------------
+// frame construction (host -> amp)
+// ---------------------------------------------------------------------------
+
+/// First message sent after opening the HID interface.
+#[uniffi::export]
+pub fn handshake_step1() -> Vec<u8> {
+    protocol::handshake_step1().to_vec()
+}
+
+/// Second message; selects the SCX2 command dialect.
+#[uniffi::export]
+pub fn handshake_step2() -> Vec<u8> {
+    protocol::handshake_step2().to_vec()
+}
+
+/// Ask the amp for a full parameter dump.
+#[uniffi::export]
+pub fn request_dump() -> Vec<u8> {
+    protocol::request_dump().to_vec()
+}
+
+/// The execute frame, sent after a model/preset block write.
+#[uniffi::export]
+pub fn execute_model_change() -> Vec<u8> {
+    protocol::execute_model_change().to_vec()
+}
+
+/// FUSE's fast bypass frame for one effect block.
+#[uniffi::export]
+pub fn bypass(kind: u8, slot: u8, bypassed: bool) -> Vec<u8> {
+    let kind = Kind::from_code(kind);
+    protocol::bypass(kind, slot, bypassed).to_vec()
+}
+
+/// FUSE's save-preset frame: store the live buffer into a slot.
+#[uniffi::export]
+pub fn save_preset(bank: u8, index: u8, name: String) -> Vec<u8> {
+    protocol::save_preset(bank, index, &name).to_vec()
+}
+
+/// Build a name block for a stored slot.
+#[uniffi::export]
+pub fn name_change(bank: u8, index: u8, name: String) -> Vec<u8> {
+    protocol::name_change(bank, index, &name).to_vec()
+}
+
+/// Turn an amp report into a host report, keeping the payload.
+#[uniffi::export]
+pub fn as_host_frame(raw: Vec<u8>, direction: u8) -> Vec<u8> {
+    let mut buf = [0u8; REPORT_SIZE];
+    let n = raw.len().min(REPORT_SIZE);
+    buf[..n].copy_from_slice(&raw[..n]);
+    protocol::as_host_frame(&buf, direction).to_vec()
+}
+
+/// Direct-control frame for one amp parameter (Mustang numbering).
+#[uniffi::export]
+pub fn direct_control(model: u16, index: u8, selector: u8, value: u8) -> Vec<u8> {
+    let magic = params::magic(value);
+    params::direct_control(model, index, selector, magic).to_vec()
+}
+
+/// Direct-control frame from a raw 0..255 block value.
+///
+/// The editor stores parameters as bytes. `params::magic_from_byte` is the
+/// same mapping the desktop worker uses, so a slider round-trips exactly.
+#[uniffi::export]
+pub fn direct_control_byte(model: u16, index: u8, selector: u8, value: u8) -> Vec<u8> {
+    params::direct_control(model, index, selector, params::magic_from_byte(value)).to_vec()
+}
+
+/// The 16-bit magic value for a 0..127 parameter value.
+#[uniffi::export]
+pub fn magic_value(value: u8) -> u16 {
+    params::magic(value)
+}
+
+/// Every voice the SCX2 front panel can select.
+#[uniffi::export]
+pub fn voices() -> Vec<Voice> {
+    models::voices()
+        .map(|(index, model, name)| Voice {
+            index,
+            model,
+            name: name.to_string(),
+        })
+        .collect()
+}
+
+/// The DSP model id selected by a voice index (0 when unknown).
+#[uniffi::export]
+pub fn voice_model_id(index: u8) -> u16 {
+    models::voice_model_id(index)
+}
+
+/// The voice index that selects a DSP model id, if this amp knows it.
+#[uniffi::export]
+pub fn voice_index(model: u16) -> Option<u8> {
+    models::voice_index(model)
+}
+
+/// The live-buffer offset that backs a direct-control parameter index.
+#[uniffi::export]
+pub fn param_offset(index: u8) -> Option<u32> {
+    params::offset_for_index(index).map(|offset| offset as u32)
+}
+
+// The amp's own tuner (`0a` control / `0b` reading) is only exposed here: the
+// v0.3.0 desktop redesign dropped these frames in favour of the USB-audio
+// tuner, but the phone app still drives the amp tuner over HID.
+const TUNER_CONTROL_TYPE: u8 = 10;
+const TUNER_INFO_TYPE: u8 = 11;
+
+fn tuner_control_frame(on: bool, snap: bool, mute: bool) -> [u8; REPORT_SIZE] {
+    let mut raw = [0u8; REPORT_SIZE];
+    raw[0] = TUNER_CONTROL_TYPE;
+    raw[1] = 0x01;
+    raw[2] = on as u8;
+    raw[3] = snap as u8;
+    raw[4] = mute as u8;
+    raw
+}
+
+fn tuner_info_from(raw: &[u8; REPORT_SIZE]) -> Option<(u8, i8)> {
+    (raw[0] == TUNER_INFO_TYPE).then_some((raw[2], raw[3] as i8))
+}
+
+/// Tuner control frame (host -> amp).
+#[uniffi::export]
+pub fn tuner_control(on: bool, snap: bool, mute: bool) -> Vec<u8> {
+    tuner_control_frame(on, snap, mute).to_vec()
+}
+
+// ---------------------------------------------------------------------------
+// report parsing (amp -> host)
+// ---------------------------------------------------------------------------
+
+/// Parse one 64-byte report into a decoded message, if it is a state frame.
+#[uniffi::export]
+pub fn parse_report(raw: Vec<u8>) -> Option<Report> {
+    let message = Message::parse(&raw)?;
+    Some(Report::from_message(&message))
+}
+
+/// Whether a report is the end-of-dump acknowledgement.
+#[uniffi::export]
+pub fn is_end_of_dump(raw: Vec<u8>) -> bool {
+    raw.starts_with(&protocol::END_OF_DUMP)
+}
+
+/// Classify a report that is not part of the dump's block stream.
+#[uniffi::export]
+pub fn classify_notice(raw: Vec<u8>) -> Option<Notice> {
+    let mut buf = [0u8; REPORT_SIZE];
+    let n = raw.len().min(REPORT_SIZE);
+    buf[..n].copy_from_slice(&raw[..n]);
+    protocol::classify(&buf).map(Notice::from)
+}
+
+/// The firmware build banner from a handshake report, if present.
+#[uniffi::export]
+pub fn boot_banner(raw: Vec<u8>) -> Option<String> {
+    protocol::boot_banner(&raw)
+}
+
+/// The tuner reading from a report, if this report carries one.
+#[uniffi::export]
+pub fn tuner_info(raw: Vec<u8>) -> Option<TunerReading> {
+    let mut buf = [0u8; REPORT_SIZE];
+    let n = raw.len().min(REPORT_SIZE);
+    buf[..n].copy_from_slice(&raw[..n]);
+    tuner_info_from(&buf).map(|(tone, cents)| TunerReading { tone, cents })
+}
+
+// ---------------------------------------------------------------------------
+// dump assembly
+// ---------------------------------------------------------------------------
+
+/// Feed one raw report into a dump. Returns true if the dump is complete.
+#[uniffi::export]
+pub fn dump_add(dump: Arc<DumpHandle>, raw: Vec<u8>) -> bool {
+    let mut inner = dump.inner.lock().expect("dump mutex");
+    inner.add_raw(&raw);
+    inner.ended
+}
+
+/// Whether the dump has received its end-of-dump marker.
+#[uniffi::export]
+pub fn dump_ended(dump: Arc<DumpHandle>) -> bool {
+    dump.inner.lock().expect("dump mutex").ended
+}
+
+/// The presets in the dump, keyed by bank and index.
+#[uniffi::export]
+pub fn dump_presets(dump: Arc<DumpHandle>) -> Vec<PresetView> {
+    dump.inner
+        .lock()
+        .expect("dump mutex")
+        .presets()
+        .map(PresetView::from_preset)
+        .collect()
+}
+
+/// The live buffer preset, if the dump carries one.
+#[uniffi::export]
+pub fn dump_live(dump: Arc<DumpHandle>) -> Option<PresetView> {
+    dump.inner
+        .lock()
+        .expect("dump mutex")
+        .live()
+        .map(PresetView::from_preset)
+}
+
+/// Serialize the dump to the JSON backup format.
+#[uniffi::export]
+pub fn dump_to_json(dump: Arc<DumpHandle>) -> String {
+    serde_json::to_string(&dump.inner.lock().expect("dump mutex").to_json()).unwrap_or_default()
+}
+
+/// Rebuild a dump from a JSON backup.
+#[uniffi::export]
+pub fn dump_from_json(text: String) -> Result<Arc<DumpHandle>, Scx2Error> {
+    Dump::from_json(&text)
+        .map(|inner| Arc::new(DumpHandle { inner: Mutex::new(inner) }))
+        .map_err(|e| Scx2Error::Message(e.to_string()))
+}
+
+// ---------------------------------------------------------------------------
+// model names
+// ---------------------------------------------------------------------------
+
+/// The human-readable name for a DSP model id, if known.
+#[uniffi::export]
+pub fn model_name(kind: u8, model: u16) -> Option<String> {
+    let kind = Kind::from_code(kind);
+    models::model_name(kind, model).map(str::to_string)
+}
+
+/// The cabinet name for a cabinet id.
+#[uniffi::export]
+pub fn cabinet_name(id: u8) -> Option<String> {
+    models::cabinet_name(id).map(str::to_string)
+}
+
+/// The parameter label for a direct-control index.
+#[uniffi::export]
+pub fn param_label(index: u8) -> String {
+    params::label(index).to_string()
+}
+
+// ---------------------------------------------------------------------------
+// FUSE preset files
+// ---------------------------------------------------------------------------
+
+/// Parse a `.fuse` XML document into a single-preset dump.
+#[uniffi::export]
+pub fn fuse_parse(text: String) -> Result<Arc<DumpHandle>, Scx2Error> {
+    crate::fuse::parse(&text)
+        .map(Dump::single)
+        .map(|inner| Arc::new(DumpHandle { inner: Mutex::new(inner) }))
+        .map_err(|e| Scx2Error::Message(format!("{e:#}")))
+}
+
+/// Export one preset from a dump as a `.fuse` document.
+#[uniffi::export]
+pub fn fuse_export(dump: Arc<DumpHandle>, bank: u8, index: u8) -> Result<String, Scx2Error> {
+    let inner = dump.inner.lock().expect("dump mutex");
+    let preset = inner
+        .get(bank, index)
+        .ok_or_else(|| Scx2Error::Message(format!("no preset {bank}:{index}")))?;
+    crate::fuse::export(preset).map_err(|e| Scx2Error::Message(format!("{e:#}")))
+}
+
+// ---------------------------------------------------------------------------
+// types exposed to Kotlin
+// ---------------------------------------------------------------------------
+
+/// Errors from parsing a backup or a `.fuse` file.
+#[derive(Debug, uniffi::Error)]
+pub enum Scx2Error {
+    Message(String),
+}
+
+impl std::fmt::Display for Scx2Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Scx2Error::Message(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for Scx2Error {}
+
+/// A decoded 64-byte state report.
+#[derive(uniffi::Record)]
+pub struct Report {
+    pub kind: u8,
+    pub kind_label: String,
+    pub bank: u8,
+    pub index: u8,
+    pub flag: u8,
+    pub model: Option<u16>,
+    pub slot: Option<u8>,
+    pub name: String,
+    pub params: Vec<u8>,
+    pub raw: Vec<u8>,
+}
+
+impl Report {
+    fn from_message(message: &Message) -> Self {
+        let kind = message.kind();
+        Report {
+            kind: kind.code(),
+            kind_label: kind.label().to_string(),
+            bank: message.bank(),
+            index: message.index(),
+            flag: message.flag(),
+            model: message.model(),
+            slot: message.slot(),
+            name: message.name(),
+            params: message.params().to_vec(),
+            raw: message.as_bytes().to_vec(),
+        }
+    }
+}
+
+/// A non-dump report: knob moves, acknowledgements, state changes.
+#[derive(uniffi::Record)]
+pub struct Notice {
+    pub kind: String,
+    pub model: Option<u16>,
+    pub index: Option<u8>,
+    pub value: Option<u8>,
+    pub status: Option<u8>,
+}
+
+impl Notice {
+    fn from(notice: protocol::Notice) -> Self {
+        match notice {
+            protocol::Notice::AmpParam { model, index, value } => Notice {
+                kind: "amp_param".into(),
+                model: Some(model),
+                index: Some(index),
+                value: Some(value),
+                status: None,
+            },
+            protocol::Notice::EffectParam {
+                module,
+                model,
+                index,
+                value,
+            } => Notice {
+                kind: "effect_param".into(),
+                model: Some(model),
+                index: Some(index),
+                value: Some(value),
+                status: Some(module),
+            },
+            protocol::Notice::KnobPosition { index, position } => Notice {
+                kind: "knob".into(),
+                model: None,
+                index: Some(index),
+                value: Some(position),
+                status: None,
+            },
+            protocol::Notice::Summary => Notice {
+                kind: "summary".into(),
+                model: None,
+                index: None,
+                value: None,
+                status: None,
+            },
+            protocol::Notice::Ack { status } => Notice {
+                kind: "ack".into(),
+                model: None,
+                index: None,
+                value: None,
+                status: Some(status),
+            },
+            protocol::Notice::StateChanged => Notice {
+                kind: "state_changed".into(),
+                model: None,
+                index: None,
+                value: None,
+                status: None,
+            },
+        }
+    }
+}
+
+/// One selectable amp voice.
+#[derive(uniffi::Record)]
+pub struct Voice {
+    /// Front-panel voice index written to block offsets 44..46.
+    pub index: u8,
+    /// DSP model id written to the amp block.
+    pub model: u16,
+    /// Human-readable model name.
+    pub name: String,
+}
+
+/// A tuner reading from the amp.
+#[derive(uniffi::Record)]
+pub struct TunerReading {
+    /// Chromatic tone index: 0 = A, 1 = A#, ..., 11 = G#, 12 = none.
+    pub tone: u8,
+    /// Signed cents offset from the nearest note.
+    pub cents: i8,
+}
+
+/// A preset as the Kotlin UI sees it.
+#[derive(uniffi::Record)]
+pub struct PresetView {
+    pub bank: u8,
+    pub index: u8,
+    pub name: String,
+    pub blocks: Vec<BlockView>,
+    pub info: PresetInfoView,
+}
+
+impl PresetView {
+    fn from_preset(preset: &Preset) -> Self {
+        let blocks = preset
+            .blocks
+            .iter()
+            .map(|(code, message)| BlockView::from_message(*code, message))
+            .collect();
+        PresetView {
+            bank: preset.bank,
+            index: preset.index,
+            name: preset.name.clone(),
+            blocks,
+            info: PresetInfoView::from_info(&preset.info),
+        }
+    }
+}
+
+/// One block of a preset.
+#[derive(uniffi::Record)]
+pub struct BlockView {
+    pub kind: u8,
+    pub kind_label: String,
+    pub model: Option<u16>,
+    pub model_name: Option<String>,
+    pub slot: Option<u8>,
+    pub bypassed: bool,
+    pub params: Vec<u8>,
+    pub raw: Vec<u8>,
+}
+
+impl BlockView {
+    fn from_message(code: u8, message: &Message) -> Self {
+        let kind = Kind::from_code(code);
+        let model = message.model();
+        let model_name = model.and_then(|m| models::model_name(kind, m).map(str::to_string));
+        BlockView {
+            kind: code,
+            kind_label: kind.label().to_string(),
+            model,
+            model_name,
+            slot: message.slot(),
+            bypassed: message.byte(22) != 0,
+            params: message.params().to_vec(),
+            raw: message.as_bytes().to_vec(),
+        }
+    }
+}
+
+/// Library metadata for a preset.
+#[derive(uniffi::Record)]
+pub struct PresetInfoView {
+    pub description: String,
+    pub tags: Vec<String>,
+    pub genre: String,
+    pub sub_genres: Vec<String>,
+    pub author: String,
+    pub rating: u8,
+    pub comments: String,
+}
+
+impl PresetInfoView {
+    fn from_info(info: &PresetInfo) -> Self {
+        PresetInfoView {
+            description: info.description.clone(),
+            tags: info.tags.clone(),
+            genre: info.genre.clone(),
+            sub_genres: info.sub_genres.iter().filter(|s| !s.is_empty()).cloned().collect(),
+            author: info.author.clone(),
+            rating: info.rating,
+            comments: info.comments.clone(),
+        }
+    }
+}
+
+/// A handle to a dump being assembled from reports.
+#[derive(uniffi::Object)]
+pub struct DumpHandle {
+    inner: Mutex<Dump>,
+}
+
+// ---------------------------------------------------------------------------
+// FFI entry points the Kotlin side calls directly
+// ---------------------------------------------------------------------------
+
+/// Create a new empty dump.
+#[uniffi::export]
+pub fn new_dump() -> Arc<DumpHandle> {
+    Arc::new(DumpHandle { inner: Mutex::new(Dump::new()) })
+}
+
+/// The bank label for a bank byte.
+#[uniffi::export]
+pub fn bank_label(bank: u8) -> String {
+    protocol::bank_label(bank).to_string()
+}
+
+/// The kind label for a kind code.
+#[uniffi::export]
+pub fn kind_label(code: u8) -> String {
+    Kind::from_code(code).label().to_string()
+}
+
+/// The block kinds a preset bank stores.
+#[uniffi::export]
+pub fn bank_kinds(bank: u8) -> Vec<u8> {
+    protocol::bank_kinds(bank).iter().map(|k| k.code()).collect()
+}
+
+/// The USB gain offset inside the live misc block.
+#[uniffi::export]
+pub fn usb_gain_offset() -> u32 {
+    protocol::USB_GAIN_OFFSET as u32
+}
+
+/// The report size in bytes.
+#[uniffi::export]
+pub fn report_size() -> u32 {
+    REPORT_SIZE as u32
+}
+
+/// The vendor and product ids of the amp.
+#[uniffi::export]
+pub fn vendor_id() -> u16 {
+    protocol::VENDOR_ID
+}
+
+#[uniffi::export]
+pub fn product_id() -> u16 {
+    protocol::PRODUCT_ID
+}
+
+/// The boot-mode product id (firmware update).
+#[uniffi::export]
+pub fn boot_product_id() -> u16 {
+    0x0006
+}

@@ -1,0 +1,578 @@
+package com.scx2.amp
+
+import android.app.Application
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import com.scx2.core.BlockView
+import com.scx2.core.DumpHandle
+import com.scx2.core.PresetView
+import com.scx2.core.TunerReading
+import com.scx2.core.Voice
+import com.scx2.core.asHostFrame
+import com.scx2.core.bootBanner
+import com.scx2.core.bypass
+import com.scx2.core.classifyNotice
+import com.scx2.core.directControlByte
+import com.scx2.core.dumpAdd
+import com.scx2.core.dumpFromJson
+import com.scx2.core.dumpLive
+import com.scx2.core.dumpPresets
+import com.scx2.core.executeModelChange
+import com.scx2.core.handshakeStep1
+import com.scx2.core.handshakeStep2
+import com.scx2.core.modelName
+import com.scx2.core.newDump
+import com.scx2.core.requestDump
+import com.scx2.core.savePreset
+import com.scx2.core.tunerControl
+import com.scx2.core.tunerInfo
+import com.scx2.core.voiceIndex
+import com.scx2.core.voiceModelId
+import com.scx2.core.voices
+
+private const val ACTION_USB_PERMISSION = "com.scx2.amp.USB_PERMISSION"
+private const val HOST_CONTROL = 0xC3
+private const val SELECTOR_AMP = 0x0C
+private const val AMP_BLOCK = 5
+private const val NAME_BLOCK = 4
+private const val VOICE_OFFSET = 44
+
+/** The five knobs that are also on the amp's front panel, plus Middle. */
+data class KnobSpec(val index: Int, val label: String)
+
+val KNOBS = listOf(
+    KnobSpec(0, "Volume"),
+    KnobSpec(1, "Gain"),
+    KnobSpec(4, "Treble"),
+    KnobSpec(5, "Middle"),
+    KnobSpec(6, "Bass"),
+)
+
+val EFFECT_KINDS = linkedMapOf(
+    6 to "Stomp",
+    7 to "Modulation",
+    8 to "Delay",
+    9 to "Reverb",
+)
+
+enum class Link { Disconnected, PermissionNeeded, Connecting, Connected, Demo, Error }
+
+data class EffectUi(
+    val kind: Int,
+    val label: String,
+    val modelName: String?,
+    val slot: Int,
+    val bypassed: Boolean,
+) {
+    val loaded: Boolean get() = modelName != null
+}
+
+data class LiveUi(
+    val name: String,
+    val voiceIndex: Int,
+    val voiceName: String,
+    val knobs: Map<Int, Int>,
+    val effects: List<EffectUi>,
+    val cleanChannel: Boolean,
+    val model: Int,
+)
+
+data class PresetUi(
+    val bank: Int,
+    val index: Int,
+    val name: String,
+)
+
+data class VoiceUi(val index: Int, val name: String)
+
+data class TunerUi(
+    val on: Boolean = false,
+    val mute: Boolean = false,
+    val note: String = "–",
+    val cents: Int = 0,
+)
+
+data class AmpUi(
+    val link: Link = Link.Disconnected,
+    val deviceLabel: String? = null,
+    val banner: String? = null,
+    val status: String = "Plug the amp into the phone with a USB-C OTG cable.",
+    val error: String? = null,
+    val live: LiveUi? = null,
+    val presets: List<PresetUi> = emptyList(),
+    val voices: List<VoiceUi> = emptyList(),
+    val tuner: TunerUi = TunerUi(),
+    val log: List<String> = emptyList(),
+)
+
+/**
+ * Orchestrates the USB transport and the Rust core.
+ *
+ * All Rust calls are synchronous; frame construction and parsing happen on the
+ * reader thread, and only the resulting immutable view reaches Compose on the
+ * main thread.
+ */
+class AmpViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application
+    private val usbManager = AmpUsb.from(app)
+    private val main = Handler(Looper.getMainLooper())
+    private val usb = AmpUsb(usbManager, ::onReport) { }
+
+    var ui by mutableStateOf(AmpUi())
+        private set
+
+    @Volatile
+    private var dump: DumpHandle? = null
+    private val liveRaw = mutableMapOf<Int, ByteArray>()
+    private var liveName = "Live buffer"
+    @Volatile
+    private var ignoreLiveUntil = 0L
+    @Volatile
+    private var tunerOn = false
+    private var lastRefresh = 0L
+    private var pendingDevice: UsbDevice? = null
+    private var demo = false
+
+    private val permissionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != ACTION_USB_PERMISSION) return
+            val device = intent.parcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                ?: pendingDevice
+            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+            pendingDevice = null
+            if (granted && device != null) {
+                connectDevice(device)
+            } else {
+                setError("USB permission was denied. Tap Connect to ask again.")
+            }
+        }
+    }
+
+    private val detachReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != UsbManager.ACTION_USB_DEVICE_DETACHED) return
+            val device = intent.parcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE) ?: return
+            if (device.vendorId == AmpUsb.VENDOR_ID) {
+                disconnect("Amp unplugged.")
+            }
+        }
+    }
+
+    init {
+        ContextCompat.registerReceiver(
+            app,
+            permissionReceiver,
+            IntentFilter(ACTION_USB_PERMISSION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        ContextCompat.registerReceiver(
+            app,
+            detachReceiver,
+            IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        ui = ui.copy(voices = voices().map { VoiceUi(it.index.toInt(), it.name) })
+        refreshDevice()
+    }
+
+    // ---------------------------------------------------------------------
+    // device lifecycle
+    // ---------------------------------------------------------------------
+
+    fun refreshDevice() {
+        val device = usb.findAmp()
+        val label = device?.let {
+            val name = it.productName?.takeIf(String::isNotBlank) ?: "Fender Super Champ X2"
+            "$name  [%04x:%04x]".format(it.vendorId, it.productId)
+        }
+        ui = ui.copy(deviceLabel = label)
+        if (device != null && !usb.isOpen && usb.hasPermission(device) && ui.link != Link.Connecting) {
+            connectDevice(device)
+        }
+    }
+
+    fun connect() {
+        val device = usb.findAmp()
+        if (device == null) {
+            setError("No Super Champ X2 found. Check the USB-C OTG cable and that the amp is powered on.")
+            return
+        }
+        if (!usb.hasPermission(device)) {
+            pendingDevice = device
+            ui = ui.copy(link = Link.PermissionNeeded, status = "Waiting for USB permission…", error = null)
+            requestPermission(device)
+            return
+        }
+        connectDevice(device)
+    }
+
+    private fun requestPermission(device: UsbDevice) {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val intent = Intent(ACTION_USB_PERMISSION).setPackage(app.packageName)
+        val pending = PendingIntent.getBroadcast(app, 0, intent, flags)
+        usbManager.requestPermission(device, pending)
+    }
+
+    private fun connectDevice(device: UsbDevice) {
+        demo = false
+        ui = ui.copy(link = Link.Connecting, status = "Opening the amp's HID interface…", error = null)
+        val failure = usb.open(device)
+        if (failure != null) {
+            ui = ui.copy(link = Link.Error, error = failure, status = "Could not open the amp.")
+            return
+        }
+        liveRaw.clear()
+        liveName = "Live buffer"
+        Thread({
+            val first = usb.write(handshakeStep1())
+            Thread.sleep(140)
+            val second = usb.write(handshakeStep2())
+            Thread.sleep(140)
+            dump = newDump()
+            val asked = usb.write(requestDump())
+            main.post {
+                if (!first || !second || !asked) {
+                    ui = ui.copy(
+                        link = Link.Error,
+                        error = "The amp did not accept the handshake.",
+                        status = "Connection failed.",
+                    )
+                    return@post
+                }
+                ui = ui.copy(
+                    link = Link.Connected,
+                    status = "Reading the amp's preset memory…",
+                    error = null,
+                )
+                log("Handshake sent; dump requested.")
+            }
+        }, "scx2-handshake").start()
+    }
+
+    fun disconnect(reason: String = "Disconnected.") {
+        if (tunerOn) usb.write(tunerControl(false, false, false))
+        tunerOn = false
+        usb.close()
+        dump = null
+        liveRaw.clear()
+        demo = false
+        ui = ui.copy(
+            link = Link.Disconnected,
+            status = reason,
+            live = null,
+            presets = emptyList(),
+            tuner = TunerUi(),
+        )
+    }
+
+    fun openDemo() {
+        disconnect()
+        val text = runCatching {
+            app.assets.open("demo.json").bufferedReader().use { it.readText() }
+        }.getOrNull()
+        if (text == null) {
+            setError("The demo backup is missing from the APK assets.")
+            return
+        }
+        val loaded = runCatching { dumpFromJson(text) }.getOrNull()
+        if (loaded == null) {
+            setError("Could not parse the demo backup.")
+            return
+        }
+        dump = loaded
+        demo = true
+        ui = ui.copy(
+            link = Link.Demo,
+            status = "Demo backup loaded. Edits are local only.",
+            error = null,
+        )
+        refreshFromDump(force = true)
+    }
+
+    // ---------------------------------------------------------------------
+    // reports and dumps
+    // ---------------------------------------------------------------------
+
+    private fun onReport(raw: ByteArray) {
+        val current = dump ?: return
+        dumpAdd(current, raw)
+
+        val banner = bootBanner(raw)
+        if (banner != null) {
+            main.post { ui = ui.copy(banner = banner.trim()) }
+        }
+
+        val reading = tunerInfo(raw)
+        if (reading != null && tunerOn) {
+            main.post { applyTuner(reading) }
+        }
+
+        val notice = classifyNotice(raw)
+        if (notice != null && notice.kind != "summary" && notice.kind != "ack") {
+            main.post { log(describeNotice(notice)) }
+        }
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRefresh >= 150) {
+            lastRefresh = now
+            main.post { refreshFromDump(force = false) }
+        }
+    }
+
+    private fun refreshFromDump(force: Boolean) {
+        val current = dump ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (force || now >= ignoreLiveUntil) {
+            dumpLive(current)?.let { applyLive(it) }
+        }
+        val presets = dumpPresets(current)
+            .sortedWith(compareBy({ it.bank.toInt() }, { it.index.toInt() }))
+            .map {
+                PresetUi(
+                    bank = it.bank.toInt(),
+                    index = it.index.toInt(),
+                    name = it.name.ifBlank { "(unnamed ${it.index.toInt()})" },
+                )
+            }
+        ui = ui.copy(presets = presets)
+        publishLive()
+        if (ui.status.startsWith("Reading") && presets.isNotEmpty()) {
+            ui = ui.copy(status = "Connected. ${presets.size} presets loaded.")
+        }
+    }
+
+    private fun applyLive(live: PresetView) {
+        liveRaw.clear()
+        liveName = live.name.ifBlank { "Live buffer" }
+        for (block in live.blocks) {
+            liveRaw[block.kind.toInt()] = block.raw.copyOf(AmpUsb.REPORT_SIZE)
+        }
+    }
+
+    private fun publishLive() {
+        val amp = liveRaw[AMP_BLOCK] ?: return
+        val model = readU16(amp, 16)
+        val voice = amp[VOICE_OFFSET].toInt() and 0xFF
+        val voiceName = voiceModelName(voice, model)
+        val knobs = KNOBS.associate { it.index to (amp[32 + it.index].toInt() and 0xFF) }
+        val effects = EFFECT_KINDS.mapNotNull { (kind, label) ->
+            val raw = liveRaw[kind] ?: return@mapNotNull null
+            val effectModel = readU16(raw, 16)
+            EffectUi(
+                kind = kind,
+                label = label,
+                modelName = modelName(kind.toUByte(), effectModel.toUShort()),
+                slot = raw[18].toInt() and 0xFF,
+                bypassed = raw[22].toInt() != 0,
+            )
+        }
+        ui = ui.copy(
+            live = LiveUi(
+                name = liveName,
+                voiceIndex = voice,
+                voiceName = voiceName,
+                knobs = knobs,
+                effects = effects,
+                cleanChannel = model == 0x00EB,
+                model = model,
+            ),
+        )
+    }
+
+    private fun voiceModelName(index: Int, model: Int): String {
+        if (model == 0x00EB) return "Clean Channel"
+        val known = voiceIndex(model.toUShort())?.toInt()
+        val effective = known ?: index
+        val name = voiceName(effective) ?: "Voice ${effective + 1}"
+        return name
+    }
+
+    private fun voiceName(index: Int): String? =
+        voices().firstOrNull { it.index.toInt() == index }?.name
+
+    private fun describeNotice(notice: com.scx2.core.Notice): String = when (notice.kind) {
+        "amp_param" -> "Amp parameter ${notice.index?.toInt() ?: 0} → ${notice.value?.toInt() ?: 0}"
+        "effect_param" -> "Effect parameter ${notice.index?.toInt() ?: 0} → ${notice.value?.toInt() ?: 0}"
+        "knob" -> "Front-panel knob ${notice.index?.toInt() ?: 0} → ${notice.value?.toInt() ?: 0}"
+        "state_changed" -> "Amp state changed"
+        else -> notice.kind
+    }
+
+    // ---------------------------------------------------------------------
+    // live edits
+    // ---------------------------------------------------------------------
+
+    fun setAmpParam(index: Int, value: Int) {
+        val amp = liveRaw[AMP_BLOCK] ?: return
+        if (ui.live?.cleanChannel == true) {
+            setError("The Clean Channel is analogue: switch to a Channel 2 voice on the amp first.")
+            return
+        }
+        val clamped = value.coerceIn(0, 255)
+        amp[32 + index] = clamped.toByte()
+        ignoreLiveUntil = SystemClock.elapsedRealtime() + 2500
+        val model = readU16(amp, 16)
+        val sent = usb.write(
+            directControlByte(
+                model = model.toUShort(),
+                index = index.toUByte(),
+                selector = SELECTOR_AMP.toUByte(),
+                value = clamped.toUByte(),
+            ),
+        )
+        if (!sent && !demo) log("Amp not connected; ${KNOBS.firstOrNull { it.index == index }?.label ?: "knob"} changed locally.")
+        publishLive()
+    }
+
+    fun setVoice(index: Int) {
+        val amp = liveRaw[AMP_BLOCK] ?: return
+        if (ui.live?.cleanChannel == true) {
+            setError("Press Channel on the amp to leave the analogue Clean Channel before changing voice.")
+            return
+        }
+        val model = voiceModelId(index.toUByte()).toInt()
+        amp[VOICE_OFFSET] = index.toByte()
+        amp[VOICE_OFFSET + 1] = index.toByte()
+        amp[VOICE_OFFSET + 2] = index.toByte()
+        amp[16] = (model and 0xFF).toByte()
+        amp[17] = ((model shr 8) and 0xFF).toByte()
+        ignoreLiveUntil = SystemClock.elapsedRealtime() + 3000
+        val sent = usb.write(asHostFrame(amp, HOST_CONTROL.toUByte()))
+        usb.write(executeModelChange())
+        publishLive()
+        log(
+            "Voice → ${voiceName(index) ?: "index $index"}" +
+                if (sent) "" else " (dry run without an amp)",
+        )
+    }
+
+    fun setBypass(kind: Int, bypassed: Boolean) {
+        val raw = liveRaw[kind] ?: return
+        raw[22] = if (bypassed) 1 else 0
+        val slot = raw[18].toInt() and 0xFF
+        usb.write(bypass(kind.toUByte(), slot.toUByte(), bypassed))
+        ignoreLiveUntil = SystemClock.elapsedRealtime() + 2000
+        publishLive()
+    }
+
+    fun store(bank: Int, index: Int, name: String) {
+        if (name.isBlank()) {
+            setError("Give the preset a name first.")
+            return
+        }
+        val trimmed = name.trim().take(32)
+        if (trimmed.isEmpty()) {
+            setError("The amp stores at most 32 bytes of ASCII.")
+            return
+        }
+        val sent = usb.write(savePreset(bank.toUByte(), index.toUByte(), trimmed))
+        ui = ui.copy(
+            status = if (sent) {
+                "Saving “$trimmed” to bank $bank, slot $index…"
+            } else {
+                "Save is a dry run: no amp is connected."
+            },
+        )
+        if (sent) {
+            main.postDelayed({ requestDumpNow() }, 700)
+        }
+    }
+
+    fun requestDumpNow() {
+        if (!usb.isOpen) {
+            setError("Connect the amp before refreshing its memory.")
+            return
+        }
+        dump = newDump()
+        ignoreLiveUntil = 0
+        ui = ui.copy(status = "Reading the amp's preset memory…")
+        usb.write(requestDump())
+    }
+
+    // ---------------------------------------------------------------------
+    // tuner
+    // ---------------------------------------------------------------------
+
+    fun setTuner(on: Boolean) {
+        if (on && !usb.isOpen) {
+            setError("Connect the amp to use its built-in tuner.")
+            return
+        }
+        val mute = ui.tuner.mute
+        if (on) {
+            usb.write(tunerControl(true, true, mute))
+        } else {
+            usb.write(tunerControl(false, false, false))
+        }
+        tunerOn = on
+        ui = ui.copy(tuner = TunerUi(on = on, mute = if (on) mute else false))
+    }
+
+    fun setTunerMute(mute: Boolean) {
+        ui = ui.copy(tuner = ui.tuner.copy(mute = mute))
+        if (tunerOn) usb.write(tunerControl(true, true, mute))
+    }
+
+    private fun applyTuner(reading: TunerReading) {
+        val tone = reading.tone.toInt()
+        val note = if (tone in 0..11) NOTES[tone] else "–"
+        ui = ui.copy(tuner = ui.tuner.copy(note = note, cents = reading.cents.toInt()))
+    }
+
+    // ---------------------------------------------------------------------
+    // helpers
+    // ---------------------------------------------------------------------
+
+    private fun readU16(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+    private fun setError(message: String) {
+        ui = ui.copy(error = message, status = message)
+        log(message)
+    }
+
+    private fun log(line: String) {
+        ui = ui.copy(log = (listOf(line) + ui.log).take(40))
+    }
+
+    override fun onCleared() {
+        if (tunerOn) usb.write(tunerControl(false, false, false))
+        tunerOn = false
+        usb.close()
+        runCatching { app.unregisterReceiver(permissionReceiver) }
+        runCatching { app.unregisterReceiver(detachReceiver) }
+        super.onCleared()
+    }
+
+    companion object {
+        private val NOTES = listOf(
+            "A", "A♯", "B", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯",
+        )
+
+        fun knobTenths(value: Int): String = "%.1f".format(value / 25.5f)
+    }
+}
+
+private inline fun <reified T : android.os.Parcelable> Intent.parcelableExtra(name: String): T? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getParcelableExtra(name, T::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        getParcelableExtra(name) as? T
+    }

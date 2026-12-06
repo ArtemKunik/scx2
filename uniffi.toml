@@ -1,0 +1,5 @@
+[bindings.kotlin]
+package_name = "com.scx2.core"
+cdylib_name = "scx2"
+android = true
+kotlin_target_version = "1.9"
