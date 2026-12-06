@@ -4,6 +4,7 @@ pub mod fuse;
 pub mod midi;
 pub mod models;
 pub mod params;
+pub mod pitch;
 pub mod protocol;
 #[cfg(not(feature = "android"))]
 pub mod transport;

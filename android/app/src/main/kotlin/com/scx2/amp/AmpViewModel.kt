@@ -19,8 +19,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import com.scx2.core.BlockView
 import com.scx2.core.DumpHandle
+import com.scx2.core.PitchReading
 import com.scx2.core.PresetView
-import com.scx2.core.TunerReading
 import com.scx2.core.Voice
 import com.scx2.core.asHostFrame
 import com.scx2.core.bootBanner
@@ -38,11 +38,10 @@ import com.scx2.core.modelName
 import com.scx2.core.newDump
 import com.scx2.core.requestDump
 import com.scx2.core.savePreset
-import com.scx2.core.tunerControl
-import com.scx2.core.tunerInfo
 import com.scx2.core.voiceIndex
 import com.scx2.core.voiceModelId
 import com.scx2.core.voices
+import kotlin.math.roundToInt
 
 private const val ACTION_USB_PERMISSION = "com.scx2.amp.USB_PERMISSION"
 private const val HOST_CONTROL = 0xC3
@@ -101,9 +100,11 @@ data class VoiceUi(val index: Int, val name: String)
 
 data class TunerUi(
     val on: Boolean = false,
-    val mute: Boolean = false,
     val note: String = "–",
+    val octave: Int = 0,
     val cents: Int = 0,
+    val level: Float = 0f,
+    val source: String = "",
 )
 
 data class AmpUi(
@@ -132,6 +133,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     private val usbManager = AmpUsb.from(app)
     private val main = Handler(Looper.getMainLooper())
     private val usb = AmpUsb(usbManager, ::onReport) { }
+    private val audioTuner = AudioTuner(app, ::onPitch)
 
     var ui by mutableStateOf(AmpUi())
         private set
@@ -142,8 +144,6 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     private var liveName = "Live buffer"
     @Volatile
     private var ignoreLiveUntil = 0L
-    @Volatile
-    private var tunerOn = false
     private var lastRefresh = 0L
     private var pendingDevice: UsbDevice? = null
     private var demo = false
@@ -266,8 +266,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun disconnect(reason: String = "Disconnected.") {
-        if (tunerOn) usb.write(tunerControl(false, false, false))
-        tunerOn = false
+        audioTuner.close()
         usb.close()
         dump = null
         liveRaw.clear()
@@ -316,11 +315,6 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val banner = bootBanner(raw)
         if (banner != null) {
             main.post { ui = ui.copy(banner = banner.trim()) }
-        }
-
-        val reading = tunerInfo(raw)
-        if (reading != null && tunerOn) {
-            main.post { applyTuner(reading) }
         }
 
         val notice = classifyNotice(raw)
@@ -510,29 +504,53 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------------------------------------------------------------
 
     fun setTuner(on: Boolean) {
-        if (on && !usb.isOpen) {
-            setError("Connect the amp to use its built-in tuner.")
+        if (!on) {
+            audioTuner.close()
+            ui = ui.copy(tuner = TunerUi())
             return
         }
-        val mute = ui.tuner.mute
-        if (on) {
-            usb.write(tunerControl(true, true, mute))
-        } else {
-            usb.write(tunerControl(false, false, false))
+        val failure = audioTuner.start()
+        if (failure != null) {
+            setError(failure)
+            return
         }
-        tunerOn = on
-        ui = ui.copy(tuner = TunerUi(on = on, mute = if (on) mute else false))
+        ui = ui.copy(
+            tuner = TunerUi(on = true, source = audioTuner.source),
+            error = null,
+            status = "Tuner listening on ${audioTuner.source}.",
+        )
     }
 
-    fun setTunerMute(mute: Boolean) {
-        ui = ui.copy(tuner = ui.tuner.copy(mute = mute))
-        if (tunerOn) usb.write(tunerControl(true, true, mute))
+    /** Release the microphone when the app leaves the foreground. */
+    fun stopTuner() {
+        if (ui.tuner.on) setTuner(false)
     }
 
-    private fun applyTuner(reading: TunerReading) {
-        val tone = reading.tone.toInt()
-        val note = if (tone in 0..11) NOTES[tone] else "–"
-        ui = ui.copy(tuner = ui.tuner.copy(note = note, cents = reading.cents.toInt()))
+    private fun onPitch(reading: PitchReading?) {
+        main.post { applyTuner(reading) }
+    }
+
+    private fun applyTuner(reading: PitchReading?) {
+        val current = ui.tuner
+        if (!current.on) return
+        if (reading == null) {
+            ui = ui.copy(tuner = current.copy(note = "–", cents = 0, level = 0f))
+            return
+        }
+        val sameNote = reading.note == current.note && reading.octave == current.octave
+        val cents = if (sameNote) {
+            (current.cents * 0.4f + reading.cents * 0.6f).roundToInt()
+        } else {
+            reading.cents.roundToInt()
+        }
+        ui = ui.copy(
+            tuner = current.copy(
+                note = reading.note,
+                octave = reading.octave,
+                cents = cents.coerceIn(-50, 50),
+                level = reading.level,
+            ),
+        )
     }
 
     // ---------------------------------------------------------------------
@@ -552,8 +570,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        if (tunerOn) usb.write(tunerControl(false, false, false))
-        tunerOn = false
+        audioTuner.close()
         usb.close()
         runCatching { app.unregisterReceiver(permissionReceiver) }
         runCatching { app.unregisterReceiver(detachReceiver) }
@@ -561,10 +578,6 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
-        private val NOTES = listOf(
-            "A", "A♯", "B", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯",
-        )
-
         fun knobTenths(value: Int): String = "%.1f".format(value / 25.5f)
     }
 }

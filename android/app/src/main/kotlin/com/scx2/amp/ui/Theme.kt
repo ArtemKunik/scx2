@@ -1,39 +1,139 @@
 package com.scx2.amp.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.scx2.amp.R
 
-private val Tweed = Color(0xFFD9A05B)
-private val Amber = Color(0xFFFFB74D)
-private val Charcoal = Color(0xFF141210)
-private val Panel = Color(0xFF1E1B18)
+/**
+ * The desktop editor's palette (docs/design.md), unchanged.
+ *
+ * The stage is black, panels sit on it as raised graphite, one amber action,
+ * red for errors only. Nothing is a Material surface: no elevation, no pills.
+ */
+object Scx2 {
+    val Stage = Color(0xFF030304)
+    val Rail = Color(0xFF070709)
+    val Raised = Color(0xFF0F0F12)
+    val Hairline = Color(0xFF1F1F24)
+    val HairlineSoft = Color(0xFF151519)
+    val Text = Color(0xFFF6F3EC)
+    val TextSecondary = Color(0xFFA4A098)
+    val TextTertiary = Color(0xFF6A665F)
+    val Amber = Color(0xFFFFB347)
+    val Red = Color(0xFFFF6B5E)
+    /** Oxblood grille cloth, the one place the amp's era shows. */
+    val Grille = Color(0xFF1B0E0C)
+    val GrilleDark = Color(0xFF120807)
+}
 
-private val DarkColors = darkColorScheme(
-    primary = Amber,
-    onPrimary = Color(0xFF2A1A00),
-    secondary = Tweed,
-    background = Charcoal,
-    surface = Panel,
-    surfaceVariant = Color(0xFF2A2521),
-    onBackground = Color(0xFFF1E6D8),
-    onSurface = Color(0xFFF1E6D8),
+/** IBM Plex Sans, bundled with the app like the desktop build. */
+val PlexSans = FontFamily(
+    Font(R.font.ibm_plex_sans_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_sans_semibold, FontWeight.SemiBold),
 )
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF8A5A12),
-    secondary = Color(0xFF7A5420),
-    background = Color(0xFFFAF3E8),
-    surface = Color(0xFFFFFBF4),
+/** Every number that comes from the amp is mono. */
+val PlexMono = FontFamily(
+    Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
+)
+
+private val Colors = darkColorScheme(
+    primary = Scx2.Amber,
+    onPrimary = Scx2.Stage,
+    secondary = Scx2.TextSecondary,
+    onSecondary = Scx2.Stage,
+    background = Scx2.Stage,
+    onBackground = Scx2.Text,
+    surface = Scx2.Raised,
+    onSurface = Scx2.Text,
+    surfaceVariant = Scx2.Rail,
+    onSurfaceVariant = Scx2.TextSecondary,
+    outline = Scx2.Hairline,
+    error = Scx2.Red,
+    onError = Scx2.Stage,
+)
+
+// A front panel is silkscreened in tracked caps; sizes and tracking come from
+// docs/design.md.
+private val Type = Typography(
+    displayLarge = TextStyle(
+        fontFamily = PlexSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 84.sp,
+        letterSpacing = (-1.5).sp,
+        color = Scx2.Text,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = PlexSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
+        color = Scx2.Text,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = PlexSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        color = Scx2.Text,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = PlexSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 16.sp,
+        color = Scx2.Text,
+    ),
+    bodyLarge = TextStyle(fontFamily = PlexSans, fontSize = 15.sp, color = Scx2.Text),
+    bodyMedium = TextStyle(fontFamily = PlexSans, fontSize = 13.5.sp, color = Scx2.Text),
+    bodySmall = TextStyle(fontFamily = PlexSans, fontSize = 12.sp, color = Scx2.TextSecondary),
+    labelLarge = TextStyle(
+        fontFamily = PlexSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        letterSpacing = 1.3.sp,
+        color = Scx2.TextSecondary,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = PlexSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 9.sp,
+        letterSpacing = 1.5.sp,
+        color = Scx2.TextTertiary,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = PlexSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 8.sp,
+        letterSpacing = 1.7.sp,
+        color = Scx2.TextTertiary,
+    ),
+)
+
+private val Square = Shapes(
+    extraSmall = RoundedCornerShape(0.dp),
+    small = RoundedCornerShape(0.dp),
+    medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp),
+    extraLarge = RoundedCornerShape(0.dp),
 )
 
 @Composable
 fun Scx2Theme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = Colors,
+        typography = Type,
+        shapes = Square,
         content = content,
     )
 }
