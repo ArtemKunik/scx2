@@ -6,9 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import com.scx2.core.PitchReading
-import com.scx2.core.pitchEstimate
-import com.scx2.core.pitchWindow
+import com.scx2.core.PitchAnalysis
+import com.scx2.core.PitchAnalyzer
 import java.io.Closeable
 
 /**
@@ -17,11 +16,12 @@ import java.io.Closeable
  * The SCX2 has no amp-side tuner (USB PID 0x000e), so the phone listens to the
  * amp's USB audio output the same way the desktop editor does. When the phone
  * does not expose a USB capture input, it falls back to the built-in
- * microphone. PCM stays here; the pitch estimate is Rust (`pitch_estimate`).
+ * microphone. PCM stays here; the shared Rust [PitchAnalyzer] produces the
+ * note and the six-string row.
  */
 class AudioTuner(
     context: Context,
-    private val onReading: (PitchReading?) -> Unit,
+    private val onAnalysis: (PitchAnalysis?) -> Unit,
 ) : Closeable {
 
     private val audioManager =
@@ -29,18 +29,24 @@ class AudioTuner(
 
     private var record: AudioRecord? = null
     private var thread: Thread? = null
+    private var analyzer: PitchAnalyzer? = null
 
     @Volatile
     private var running = false
 
-    /** Human-readable name of the input actually opened. */
+    /** Device name as the system reports it, e.g. `USB-Audio - SuperChamp X2 Amp`. */
     var source: String = ""
+        private set
+
+    /** What the tuner is actually listening to: the amp or the phone. */
+    var input: String = ""
         private set
 
     /** Null on success, or a message for the UI. */
     fun start(): String? {
         close()
 
+        val device = usbInput()
         val minBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
@@ -49,8 +55,7 @@ class AudioTuner(
         if (minBytes <= 0) {
             return "This phone has no usable audio input."
         }
-        val window = pitchWindow(SAMPLE_RATE.toFloat()).toInt().coerceAtLeast(2048)
-        val bufferBytes = maxOf(minBytes, window * 2 * 2)
+        val bufferBytes = maxOf(minBytes, BLOCK_SAMPLES * 2 * 4)
 
         val recorder = try {
             AudioRecord(
@@ -68,12 +73,9 @@ class AudioTuner(
             return "The audio input is busy or unavailable."
         }
 
-        val usb = usbInput()
-        if (usb != null && recorder.setPreferredDevice(usb)) {
-            source = usb.productName?.toString()?.trim()?.ifBlank { null } ?: "USB audio"
-        } else {
-            source = "Phone microphone"
-        }
+        val usingAmp = device != null && recorder.setPreferredDevice(device)
+        source = device?.productName?.toString()?.trim()?.ifBlank { null } ?: "Phone microphone"
+        input = if (usingAmp || isAmpName(source)) "AMP USB AUDIO" else "PHONE MICROPHONE"
 
         try {
             recorder.startRecording()
@@ -82,9 +84,10 @@ class AudioTuner(
             return "The audio input did not start: ${error.message ?: error.javaClass.simpleName}"
         }
 
+        analyzer = PitchAnalyzer(SAMPLE_RATE.toFloat())
         running = true
         record = recorder
-        thread = Thread({ loop(recorder, window) }, "scx2-tuner").apply {
+        thread = Thread({ loop(recorder) }, "scx2-tuner").apply {
             isDaemon = true
             start()
         }
@@ -97,20 +100,16 @@ class AudioTuner(
         thread = null
         val recorder = record
         record = null
+        analyzer = null
         if (recorder != null) {
             runCatching { recorder.stop() }
             runCatching { recorder.release() }
         }
     }
 
-    private fun loop(recorder: AudioRecord, window: Int) {
-        val chunk = ShortArray(window)
-        // Two windows of history, so a short read never leaves us without a
-        // full analysis window.
-        val history = FloatArray(window * 2)
-        var filled = 0
-        var fresh = 0
-        val hop = (window / 2).coerceAtLeast(1)
+    private fun loop(recorder: AudioRecord) {
+        val chunk = ShortArray(BLOCK_SAMPLES)
+        val block = FloatArray(BLOCK_SAMPLES)
         while (running) {
             val read = try {
                 recorder.read(chunk, 0, chunk.size)
@@ -118,30 +117,15 @@ class AudioTuner(
                 -1
             }
             if (read <= 0) continue
-
-            if (filled + read > history.size) {
-                val keep = history.size - read
-                history.copyInto(history, 0, filled - keep, filled)
-                filled = keep
-            }
             for (index in 0 until read) {
-                history[filled + index] = chunk[index] / 32768f
+                block[index] = chunk[index] / 32768f
             }
-            filled += read
-            fresh += read
-
-            // One estimate per half window; analysing every short read would
-            // spend all of the thread on YIN.
-            if (filled >= window && fresh >= hop) {
-                fresh = 0
-                val slice = history.copyOfRange(filled - window, filled)
-                val reading = try {
-                    pitchEstimate(slice.toList(), SAMPLE_RATE.toFloat())
-                } catch (_: Throwable) {
-                    null
-                }
-                onReading(reading)
+            val analysis = try {
+                analyzer?.push(block.copyOf(read).toList())
+            } catch (_: Throwable) {
+                null
             }
+            onAnalysis(analysis)
         }
     }
 
@@ -151,8 +135,23 @@ class AudioTuner(
                 it.type == AudioDeviceInfo.TYPE_USB_HEADSET
         }
 
+    private fun isAmpName(name: String): Boolean =
+        AMP_INPUT_HINTS.any { name.contains(it, ignoreCase = true) }
+
     companion object {
         /** The amp's USB output runs at 44.1 kHz; the phone mic accepts it too. */
         const val SAMPLE_RATE = 44_100
+
+        /** ~46 ms of PCM per push; the shared tracker does the windowing. */
+        const val BLOCK_SAMPLES = 2_048
+
+        /** Same hints the desktop tuner matches on. */
+        private val AMP_INPUT_HINTS = listOf(
+            "superchamp",
+            "super champ",
+            "internal aux jack",
+            "card=amp",
+            "scx2",
+        )
     }
 }

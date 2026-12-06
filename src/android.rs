@@ -141,18 +141,44 @@ pub fn pitch_window(sample_rate: f32) -> u32 {
     pitch::window_len(sample_rate).min(u32::MAX as usize) as u32
 }
 
-/// Analyse the newest window of samples. `None` when nothing is pitched.
+/// The desktop tuner's streaming tracker, driven from Kotlin.
+///
+/// Keeping one tracker for the whole session is what makes the six-string row
+/// possible: each string's cents come from the phase advance between two
+/// consecutive windows, so a stateless call cannot produce them.
+#[derive(uniffi::Object)]
+pub struct PitchAnalyzer {
+    inner: Mutex<pitch::PitchTracker>,
+}
+
 #[uniffi::export]
-pub fn pitch_estimate(samples: Vec<f32>, sample_rate: f32) -> Option<PitchReading> {
-    let estimate = pitch::estimate(&samples, sample_rate);
-    let note = estimate.note?;
-    Some(PitchReading {
-        note: note.name.to_string(),
-        octave: note.octave,
-        cents: note.cents,
-        frequency: estimate.frequency.unwrap_or(0.0),
-        level: estimate.level,
-    })
+impl PitchAnalyzer {
+    #[uniffi::constructor]
+    pub fn new(sample_rate: f32) -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(pitch::PitchTracker::new(sample_rate)),
+        })
+    }
+
+    /// Feed mono samples. Returns a reading when a full window is ready.
+    pub fn push(&self, samples: Vec<f32>) -> Option<PitchAnalysis> {
+        let mut tracker = self.inner.lock().expect("pitch mutex");
+        let mut last = None;
+        for sample in samples {
+            if let Some(analysis) = tracker.push(sample) {
+                last = Some(PitchAnalysis::from(analysis));
+            }
+        }
+        last
+    }
+
+    pub fn reset(&self) {
+        // The tracker has no reset; a fresh one is cheap next to the audio
+        // stream and drops any string phase from the previous session.
+        let mut tracker = self.inner.lock().expect("pitch mutex");
+        let sample_rate = tracker.sample_rate();
+        *tracker = pitch::PitchTracker::new(sample_rate);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -426,6 +452,50 @@ pub struct PitchReading {
     pub frequency: f32,
     /// RMS that produced the estimate, for the signal meter.
     pub level: f32,
+}
+
+/// One open string in the polyphonic row.
+#[derive(uniffi::Record)]
+pub struct StringPitch {
+    /// Standard tuning name, e.g. "E2".
+    pub name: String,
+    /// False when the string is not part of what is sounding.
+    pub active: bool,
+    /// Negative is flat, positive sharp.
+    pub cents: f32,
+    pub level: f32,
+}
+
+/// One analysis window: the big note plus all six strings.
+#[derive(uniffi::Record)]
+pub struct PitchAnalysis {
+    pub reading: Option<PitchReading>,
+    pub strings: Vec<StringPitch>,
+}
+
+impl From<pitch::Analysis> for PitchAnalysis {
+    fn from(analysis: pitch::Analysis) -> Self {
+        let reading = analysis.reading.frequency.and_then(|frequency| {
+            pitch::note_for(frequency).map(|note| PitchReading {
+                note: note.name.to_string(),
+                octave: note.octave,
+                cents: note.cents,
+                frequency,
+                level: analysis.reading.level,
+            })
+        });
+        let strings = pitch::STRINGS
+            .iter()
+            .zip(analysis.strings.iter())
+            .map(|((name, _), string)| StringPitch {
+                name: (*name).to_string(),
+                active: string.active,
+                cents: string.cents,
+                level: string.level,
+            })
+            .collect();
+        PitchAnalysis { reading, strings }
+    }
 }
 
 /// A preset as the Kotlin UI sees it.

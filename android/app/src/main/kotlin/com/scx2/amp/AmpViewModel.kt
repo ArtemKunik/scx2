@@ -19,7 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import com.scx2.core.BlockView
 import com.scx2.core.DumpHandle
-import com.scx2.core.PitchReading
+import com.scx2.core.PitchAnalysis
 import com.scx2.core.PresetView
 import com.scx2.core.Voice
 import com.scx2.core.asHostFrame
@@ -98,13 +98,23 @@ data class PresetUi(
 
 data class VoiceUi(val index: Int, val name: String)
 
+data class StringTuneUi(
+    val name: String,
+    val active: Boolean,
+    val cents: Int,
+)
+
 data class TunerUi(
     val on: Boolean = false,
     val note: String = "–",
     val octave: Int = 0,
     val cents: Int = 0,
     val level: Float = 0f,
+    /** Device name, e.g. `USB-Audio - SuperChamp X2 Amp`. */
     val source: String = "",
+    /** `AMP USB AUDIO` or `PHONE MICROPHONE`. */
+    val input: String = "",
+    val strings: List<StringTuneUi> = emptyList(),
 )
 
 data class AmpUi(
@@ -515,9 +525,13 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         ui = ui.copy(
-            tuner = TunerUi(on = true, source = audioTuner.source),
+            tuner = TunerUi(
+                on = true,
+                source = audioTuner.source,
+                input = audioTuner.input,
+            ),
             error = null,
-            status = "Tuner listening on ${audioTuner.source}.",
+            status = "Tuner listening on ${audioTuner.input.lowercase()}.",
         )
     }
 
@@ -526,15 +540,21 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         if (ui.tuner.on) setTuner(false)
     }
 
-    private fun onPitch(reading: PitchReading?) {
-        main.post { applyTuner(reading) }
+    private fun onPitch(analysis: PitchAnalysis?) {
+        main.post { applyTuner(analysis) }
     }
 
-    private fun applyTuner(reading: PitchReading?) {
+    private fun applyTuner(analysis: PitchAnalysis?) {
         val current = ui.tuner
         if (!current.on) return
+        val reading = analysis?.reading
+        val strings = analysis?.strings
+            ?.map { StringTuneUi(name = it.name, active = it.active, cents = it.cents.roundToInt()) }
+            ?: emptyList()
         if (reading == null) {
-            ui = ui.copy(tuner = current.copy(note = "–", cents = 0, level = 0f))
+            ui = ui.copy(
+                tuner = current.copy(note = "–", cents = 0, level = 0f, strings = strings),
+            )
             return
         }
         val sameNote = reading.note == current.note && reading.octave == current.octave
@@ -549,6 +569,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
                 octave = reading.octave,
                 cents = cents.coerceIn(-50, 50),
                 level = reading.level,
+                strings = strings,
             ),
         )
     }
