@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -62,6 +63,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.scx2.amp.AmpUi
 import com.scx2.amp.AmpViewModel
+import com.scx2.amp.EffectEditorUi
+import com.scx2.amp.EffectModelUi
 import com.scx2.amp.EffectUi
 import com.scx2.amp.KNOBS
 import com.scx2.amp.Link
@@ -318,6 +321,7 @@ private fun ScxDialog(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -331,6 +335,7 @@ private fun ScxDialog(
                 Modifier
                     .padding(20.dp)
                     .widthIn(max = 360.dp)
+                    .heightIn(max = maxHeight)
                     .background(Scx2.Raised)
                     .border(1.dp, Scx2.Hairline)
                     .padding(18.dp),
@@ -374,7 +379,7 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
             }
         }
         Text(
-            "Extra controls go through the amp's own front panel. Bypass writes FUSE's fast frame.",
+            "Tap an effect to open its model and parameter controls, the same knobs the desktop editor shows.",
             style = MaterialTheme.typography.bodySmall,
             color = Scx2.TextTertiary,
         )
@@ -390,6 +395,9 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
                 vm.setVoice(index)
             },
         )
+    }
+    ui.editor?.let { editor ->
+        EffectEditorDialog(editor, vm) { vm.closeEffectEditor() }
     }
 }
 
@@ -571,9 +579,7 @@ private fun EffectBay(effect: EffectUi, modifier: Modifier = Modifier, vm: AmpVi
         modifier
             .background(Scx2.Raised)
             .border(1.dp, Scx2.Hairline)
-            .clickable(enabled = effect.loaded) {
-                vm.setBypass(effect.kind, !effect.bypassed)
-            }
+            .clickable { vm.openEffectEditor(effect.kind) }
             .padding(10.dp),
     ) {
         Row {
@@ -610,9 +616,9 @@ private fun EffectBay(effect: EffectUi, modifier: Modifier = Modifier, vm: AmpVi
             Spacer(Modifier.width(5.dp))
             Text(
                 when {
-                    !effect.loaded -> "NOT LOADED"
-                    effect.bypassed -> "BYPASSED · TAP TO ENABLE"
-                    else -> "IN THE PATH · TAP TO BYPASS"
+                    !effect.loaded -> "EMPTY · TAP TO LOAD"
+                    effect.bypassed -> "BYPASSED · TAP TO EDIT"
+                    else -> "ON · TAP TO EDIT"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (effect.loaded && !effect.bypassed) Scx2.Amber else Scx2.TextTertiary,
@@ -659,6 +665,261 @@ private fun VoiceDialog(
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             GhostButton("Cancel", onClick = onDismiss)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// effect editor
+// ---------------------------------------------------------------------------
+
+private const val STOMP_KIND = 6
+
+@Composable
+private fun EffectEditorDialog(
+    editor: EffectEditorUi,
+    vm: AmpViewModel,
+    onDismiss: () -> Unit,
+) {
+    var showModels by remember { mutableStateOf(editor.model == 0) }
+    var showRaw by remember { mutableStateOf(false) }
+
+    ScxDialog(onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Caps(editor.label)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        editor.modelName ?: "No effect loaded",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Mono(
+                        "slot %02d · %s".format(
+                            editor.slot + 1,
+                            if (editor.bypassed) "bypassed" else "on",
+                        ),
+                        color = Scx2.TextSecondary,
+                        size = 10,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                EffectPower(editor.bypassed, enabled = editor.model != 0) {
+                    vm.setBypass(editor.kind, !editor.bypassed)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when {
+                    editor.cleanChannel && editor.kind == STOMP_KIND ->
+                        "The Clean Channel is analogue. Switch to a Channel 2 voice to load stompboxes."
+                    editor.model == 0 -> "Pick a model to put an effect in this slot."
+                    editor.bypassed -> "Bypassed — the model and its settings are kept."
+                    else -> "Turn a control; every change goes to the amp's live buffer."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = when {
+                    editor.cleanChannel && editor.kind == STOMP_KIND -> Scx2.Red
+                    editor.bypassed || editor.model == 0 -> Scx2.TextTertiary
+                    else -> Scx2.TextSecondary
+                },
+            )
+            Spacer(Modifier.height(12.dp))
+            Hairline()
+            Spacer(Modifier.height(12.dp))
+
+            if (showModels) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Caps("Choose an effect")
+                    Spacer(Modifier.weight(1f))
+                    if (editor.model != 0) {
+                        GhostButton("Back to controls") { showModels = false }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "SCX2 marks the models seen in the bundled capture.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Scx2.TextTertiary,
+                )
+                Spacer(Modifier.height(8.dp))
+                editor.models.forEach { model ->
+                    EffectModelRow(model, selected = model.id == editor.model) {
+                        vm.setEffectModel(model.id)
+                        showModels = false
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Caps("Controls")
+                    Spacer(Modifier.weight(1f))
+                    GhostButton("Change effect…") { showModels = true }
+                }
+                Spacer(Modifier.height(10.dp))
+
+                if (editor.params.isEmpty()) {
+                    Text(
+                        "This model does not expose named controls. Open the 32 bytes below to edit it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Scx2.TextTertiary,
+                    )
+                } else {
+                    val columns = if (LocalConfiguration.current.screenWidthDp >= 360) 3 else 2
+                    editor.params.chunked(columns).forEach { row ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            row.forEach { param ->
+                                Dial(
+                                    label = param.label,
+                                    value = param.value,
+                                    onChange = { vm.setEffectParam(param.index, it) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (editor.model != 0) {
+                        GhostButton("Reset defaults") { vm.resetEffect() }
+                        GhostButton("Remove") {
+                            vm.setEffectModel(0)
+                            onDismiss()
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Hairline()
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable { showRaw = !showRaw },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Caps("All 32 bytes")
+                    Spacer(Modifier.weight(1f))
+                    Mono(if (showRaw) "HIDE" else "SHOW", color = Scx2.Amber, size = 9)
+                }
+                if (showRaw) {
+                    Spacer(Modifier.height(8.dp))
+                    (0 until 32).chunked(4).forEach { row ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            row.forEach { index ->
+                                RawParamCell(
+                                    index = index,
+                                    value = editor.raw.getOrElse(index) { 0 },
+                                    label = editor.labels.getOrElse(index) { "" },
+                                    modifier = Modifier.weight(1f),
+                                    onChange = { vm.setEffectParam(index, it) },
+                                )
+                            }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                GhostButton("Done", onClick = onDismiss)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EffectPower(bypassed: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .background(if (!bypassed) Scx2.Amber.copy(alpha = 0.16f) else Color.Transparent)
+            .border(1.dp, if (!bypassed) Scx2.Amber else Scx2.Hairline)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (bypassed) "BYPASSED" else "ON",
+            style = MaterialTheme.typography.labelSmall,
+            color = when {
+                !enabled -> Scx2.TextTertiary
+                bypassed -> Scx2.TextSecondary
+                else -> Scx2.Amber
+            },
+        )
+    }
+}
+
+@Composable
+private fun EffectModelRow(model: EffectModelUi, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .drawBehind {
+                if (selected) drawRect(Scx2.Amber, size = Size(2.dp.toPx(), size.height))
+            }
+            .padding(start = 10.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Mono("0x%04x".format(model.id), color = Scx2.TextTertiary, size = 9)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            model.name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) Scx2.Amber else Scx2.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.weight(1f))
+        if (model.observed) {
+            Text("SCX2", style = MaterialTheme.typography.labelSmall, color = Scx2.TextTertiary)
+        }
+    }
+}
+
+@Composable
+private fun RawParamCell(
+    index: Int,
+    value: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    onChange: (Int) -> Unit,
+) {
+    val current by rememberUpdatedState(value)
+    Column(
+        modifier
+            .background(Scx2.Rail)
+            .border(1.dp, Scx2.Hairline)
+            .pointerInput(index) {
+                detectVerticalDragGestures { change, dragAmount ->
+                    change.consume()
+                    val next = (current - dragAmount / 2.5f).roundToInt().coerceIn(0, 255)
+                    if (next != current) onChange(next)
+                }
+            }
+            .padding(horizontal = 5.dp, vertical = 4.dp),
+    ) {
+        Mono("%02d".format(32 + index), color = Scx2.TextTertiary, size = 8)
+        Mono(AmpViewModel.knobTenths(value), color = Scx2.Text, size = 11)
+        if (label.isNotBlank()) {
+            Text(
+                label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

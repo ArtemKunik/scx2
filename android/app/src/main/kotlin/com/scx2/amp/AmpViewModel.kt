@@ -31,6 +31,11 @@ import com.scx2.core.dumpAdd
 import com.scx2.core.dumpFromJson
 import com.scx2.core.dumpLive
 import com.scx2.core.dumpPresets
+import com.scx2.core.effectBlock
+import com.scx2.core.effectDefaultParams
+import com.scx2.core.effectKnobCount
+import com.scx2.core.effectModels
+import com.scx2.core.effectParamLabels
 import com.scx2.core.executeModelChange
 import com.scx2.core.handshakeStep1
 import com.scx2.core.handshakeStep2
@@ -49,6 +54,8 @@ private const val SELECTOR_AMP = 0x0C
 private const val AMP_BLOCK = 5
 private const val NAME_BLOCK = 4
 private const val VOICE_OFFSET = 44
+private const val KIND_STOMP = 6
+private const val KIND_REVERB = 9
 
 /** The five knobs that are also on the amp's front panel, plus Middle. */
 data class KnobSpec(val index: Int, val label: String)
@@ -73,12 +80,44 @@ enum class Link { Disconnected, PermissionNeeded, Connecting, Connected, Demo, E
 data class EffectUi(
     val kind: Int,
     val label: String,
+    val model: Int,
     val modelName: String?,
     val slot: Int,
     val bypassed: Boolean,
 ) {
-    val loaded: Boolean get() = modelName != null
+    val loaded: Boolean get() = model != 0
 }
+
+/** One model the effect kind can load, including the empty "None" slot. */
+data class EffectModelUi(val id: Int, val name: String, val observed: Boolean)
+
+/** One named parameter of the loaded model, in block-offset order from 32. */
+data class EffectParamUi(
+    val index: Int,
+    val label: String,
+    val value: Int,
+    val default: Int,
+)
+
+/**
+ * The focused effect editor, mirroring the desktop pedal card.
+ *
+ * `params` holds the model's named controls; `raw` holds all 32 payload bytes so
+ * a model without FUSE labels can still be edited.
+ */
+data class EffectEditorUi(
+    val kind: Int,
+    val label: String,
+    val model: Int,
+    val modelName: String?,
+    val slot: Int,
+    val bypassed: Boolean,
+    val cleanChannel: Boolean,
+    val params: List<EffectParamUi>,
+    val labels: List<String>,
+    val raw: List<Int>,
+    val models: List<EffectModelUi>,
+)
 
 data class LiveUi(
     val name: String,
@@ -124,6 +163,7 @@ data class AmpUi(
     val status: String = "Plug the amp into the phone with a USB-C OTG cable.",
     val error: String? = null,
     val live: LiveUi? = null,
+    val editor: EffectEditorUi? = null,
     val presets: List<PresetUi> = emptyList(),
     val voices: List<VoiceUi> = emptyList(),
     val tuner: TunerUi = TunerUi(),
@@ -151,6 +191,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var dump: DumpHandle? = null
     private val liveRaw = mutableMapOf<Int, ByteArray>()
+    private val effectModelsByKind = mutableMapOf<Int, List<EffectModelUi>>()
     private var liveName = "Live buffer"
     @Volatile
     private var ignoreLiveUntil = 0L
@@ -285,6 +326,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             link = Link.Disconnected,
             status = reason,
             live = null,
+            editor = null,
             presets = emptyList(),
             tuner = TunerUi(),
         )
@@ -375,15 +417,20 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val voice = amp[VOICE_OFFSET].toInt() and 0xFF
         val voiceName = voiceModelName(voice, model)
         val knobs = KNOBS.associate { it.index to (amp[32 + it.index].toInt() and 0xFF) }
-        val effects = EFFECT_KINDS.mapNotNull { (kind, label) ->
-            val raw = liveRaw[kind] ?: return@mapNotNull null
-            val effectModel = readU16(raw, 16)
+        val effects = EFFECT_KINDS.map { (kind, label) ->
+            val raw = liveRaw[kind]
+            val effectModel = raw?.let { readU16(it, 16) } ?: 0
             EffectUi(
                 kind = kind,
                 label = label,
-                modelName = modelName(kind.toUByte(), effectModel.toUShort()),
-                slot = raw[18].toInt() and 0xFF,
-                bypassed = raw[22].toInt() != 0,
+                model = effectModel,
+                modelName = if (effectModel != 0) {
+                    modelName(kind.toUByte(), effectModel.toUShort())
+                } else {
+                    null
+                },
+                slot = raw?.get(18)?.toInt()?.and(0xFF) ?: 0,
+                bypassed = raw?.get(22)?.toInt()?.let { it != 0 } ?: false,
             )
         }
         ui = ui.copy(
@@ -397,6 +444,129 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
                 model = model,
             ),
         )
+        refreshEditor()
+    }
+
+    // ---------------------------------------------------------------------
+    // effect editing
+    // ---------------------------------------------------------------------
+
+    /** Open the focused editor for one of the four effect slots. */
+    fun openEffectEditor(kind: Int) {
+        if (ui.live == null) return
+        ui = ui.copy(editor = buildEffectEditor(kind))
+    }
+
+    fun closeEffectEditor() {
+        ui = ui.copy(editor = null)
+    }
+
+    /** Change one named parameter, or one raw payload byte by `index` 0..31. */
+    fun setEffectParam(index: Int, value: Int) {
+        val editor = ui.editor ?: return
+        val raw = liveRaw[editor.kind] ?: return
+        if (index !in 0..31 || editor.model == 0) return
+        val clamped = value.coerceIn(0, 255)
+        val offset = 32 + index
+        if ((raw[offset].toInt() and 0xFF) == clamped) return
+        raw[offset] = clamped.toByte()
+        holdLiveEdits(2500)
+        sendEffectBlock(editor.kind)
+        publishLive()
+    }
+
+    /** Load a model into the open effect slot, replacing its parameters. */
+    fun setEffectModel(model: Int) {
+        val editor = ui.editor ?: return
+        if (editor.kind == KIND_STOMP && model != 0 && ui.live?.cleanChannel == true) {
+            setError("The Clean Channel is analogue: switch to a Channel 2 voice on the amp first.")
+            return
+        }
+        val current = liveRaw[editor.kind] ?: ByteArray(0)
+        val next = effectBlock(editor.kind.toUByte(), model.toUShort(), current)
+        if (next.isEmpty()) {
+            setError("The amp's model table does not know that effect.")
+            return
+        }
+        liveRaw[editor.kind] = next.copyOf(AmpUsb.REPORT_SIZE)
+        holdLiveEdits(3000)
+        sendEffectBlock(editor.kind)
+        publishLive()
+        val name = effectModelName(editor.kind, model) ?: "empty"
+        log("${editor.label} → $name")
+    }
+
+    /** Restore the loaded model's factory parameter defaults. */
+    fun resetEffect() {
+        val editor = ui.editor ?: return
+        if (editor.model == 0) return
+        val raw = liveRaw[editor.kind] ?: return
+        val next = effectBlock(editor.kind.toUByte(), editor.model.toUShort(), raw)
+        if (next.isEmpty()) return
+        liveRaw[editor.kind] = next.copyOf(AmpUsb.REPORT_SIZE)
+        holdLiveEdits(3000)
+        sendEffectBlock(editor.kind)
+        publishLive()
+        log("Reset ${editor.label.lowercase()} parameters to defaults")
+    }
+
+    private fun refreshEditor() {
+        val kind = ui.editor?.kind ?: return
+        ui = ui.copy(editor = buildEffectEditor(kind))
+    }
+
+    private fun buildEffectEditor(kind: Int): EffectEditorUi? {
+        val label = EFFECT_KINDS[kind] ?: return null
+        val raw = liveRaw[kind]
+        val model = raw?.let { readU16(it, 16) } ?: 0
+        val labels = effectParamLabels(kind.toUByte(), model.toUShort())
+        val count = effectKnobCount(kind.toUByte(), model.toUShort())
+            .toInt()
+            .coerceAtMost(labels.size)
+        val defaults = effectDefaultParams(kind.toUByte(), model.toUShort())
+        val params = (0 until count).map { index ->
+            EffectParamUi(
+                index = index,
+                label = labels.getOrElse(index) { "" },
+                value = raw?.getOrNull(32 + index)?.toInt()?.and(0xFF)
+                    ?: defaults.getOrElse(index) { 0.toByte() }.toInt().and(0xFF),
+                default = defaults.getOrElse(index) { 0.toByte() }.toInt().and(0xFF),
+            )
+        }
+        val rawParams = (0 until 32).map { index ->
+            raw?.getOrNull(32 + index)?.toInt()?.and(0xFF) ?: 0
+        }
+        return EffectEditorUi(
+            kind = kind,
+            label = label,
+            model = model,
+            modelName = if (model != 0) effectModelName(kind, model) else null,
+            slot = raw?.get(18)?.toInt()?.and(0xFF) ?: 0,
+            bypassed = raw?.get(22)?.toInt()?.let { it != 0 } ?: false,
+            cleanChannel = ui.live?.cleanChannel == true,
+            params = params,
+            labels = labels,
+            raw = rawParams,
+            models = effectModelsByKind.getOrPut(kind) {
+                effectModels(kind.toUByte()).map {
+                    EffectModelUi(it.id.toInt(), it.name, it.observed)
+                }
+            },
+        )
+    }
+
+    private fun effectModelName(kind: Int, model: Int): String? =
+        if (model == 0) null else modelName(kind.toUByte(), model.toUShort())
+
+    private fun sendEffectBlock(kind: Int): Boolean {
+        val raw = liveRaw[kind] ?: return false
+        val sent = usb.write(asHostFrame(raw, HOST_CONTROL.toUByte()))
+        if (sent) usb.write(executeModelChange())
+        return sent
+    }
+
+    private fun holdLiveEdits(millis: Long) {
+        ignoreLiveUntil = SystemClock.elapsedRealtime() + millis
     }
 
     private fun voiceModelName(index: Int, model: Int): String {
@@ -468,10 +638,18 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBypass(kind: Int, bypassed: Boolean) {
         val raw = liveRaw[kind] ?: return
+        if ((raw[16].toInt() and 0xFF) == 0 && (raw[17].toInt() and 0xFF) == 0) return
         raw[22] = if (bypassed) 1 else 0
-        val slot = raw[18].toInt() and 0xFF
-        usb.write(bypass(kind.toUByte(), slot.toUByte(), bypassed))
-        ignoreLiveUntil = SystemClock.elapsedRealtime() + 2000
+        holdLiveEdits(2000)
+        if (kind == KIND_REVERB) {
+            // FUSE's fast frame is verified for the reverb family only.
+            val slot = raw[18].toInt() and 0xFF
+            usb.write(bypass(kind.toUByte(), slot.toUByte(), bypassed))
+        } else {
+            // Stomp, modulation and delay keep bypass inside the block write,
+            // exactly like the desktop editor.
+            sendEffectBlock(kind)
+        }
         publishLive()
     }
 

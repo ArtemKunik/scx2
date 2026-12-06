@@ -13,7 +13,13 @@ FUSE preset files) stays in the Rust core and is shared with the desktop
 * Live front-panel knobs: Volume, Gain, Treble, Middle, Bass.
 * Voice picker (14 voices), with the Clean Channel caveat the desktop editor
   also warns about.
-* Effect slots: model name, slot, and the verified fast bypass frame.
+* Effect slots: model name, slot, and a full editor for each block.
+* The effect editor matches the desktop pedal card: pick a model (the SCX2
+  marker follows the bundled capture), turn the named parameters FUSE defines,
+  reset them to factory defaults, toggle bypass, and edit all 32 raw payload
+  bytes when a model has no labels.
+* Parameter and bypass writes use the same block frame plus execute frame as
+  the desktop editor. Reverb bypass still uses FUSE's verified fast frame.
 * Save the live buffer to an amp or FX bank slot.
 * Polyphonic tuner fed by the amp's USB audio output (the phone microphone is
   the fallback), with the same Rust tracker the desktop editor uses: the big
@@ -29,9 +35,9 @@ the tuner unavailable for that PID. The phone therefore tunes from the amp's
 USB capture input, exactly like the desktop editor, instead of sending those
 frames.
 
-Not in this build yet: effect parameter editors, `.fuse` import/export, restore,
-firmware update, USB recording level. The Rust surface for `.fuse`/backup JSON
-exists in `src/android.rs`; the UI can grow into it.
+Not in this build yet: `.fuse` import/export, restore, firmware update, USB
+recording level. The Rust surface for `.fuse`/backup JSON exists in
+`src/android.rs`; the UI can grow into it.
 
 ## Build
 

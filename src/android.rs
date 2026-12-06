@@ -289,6 +289,81 @@ pub fn param_label(index: u8) -> String {
     params::label(index).to_string()
 }
 
+/// One model an effect kind can load.
+#[derive(uniffi::Record)]
+pub struct EffectModel {
+    /// DSP model id written to block offsets 16..18. Zero is "None".
+    pub id: u16,
+    pub name: String,
+    /// True when the model appears in the bundled SCX2 capture.
+    pub observed: bool,
+}
+
+/// Every model an effect kind can load, including `(0, "None")`.
+#[uniffi::export]
+pub fn effect_models(kind: u8) -> Vec<EffectModel> {
+    let kind = Kind::from_code(kind);
+    models::table(kind)
+        .unwrap_or_default()
+        .iter()
+        .map(|(id, name)| EffectModel {
+            id: *id,
+            name: (*name).to_string(),
+            observed: models::observed(kind, *id),
+        })
+        .collect()
+}
+
+/// FUSE's parameter labels for an effect model, in block-offset order from 32.
+///
+/// Unused slots are empty strings, exactly like the desktop editor.
+#[uniffi::export]
+pub fn effect_param_labels(kind: u8, model: u16) -> Vec<String> {
+    models::effect_params(Kind::from_code(kind), model)
+        .iter()
+        .map(|label| (*label).to_string())
+        .collect()
+}
+
+/// How many named controls an effect model exposes.
+#[uniffi::export]
+pub fn effect_knob_count(kind: u8, model: u16) -> u32 {
+    models::effect_knobs(Kind::from_code(kind), model) as u32
+}
+
+/// Factory default parameter bytes (block offsets 32..63) for an effect model.
+#[uniffi::export]
+pub fn effect_default_params(kind: u8, model: u16) -> Vec<u8> {
+    models::default_params(Kind::from_code(kind), model)
+        .map(|params| params.to_vec())
+        .unwrap_or_default()
+}
+
+/// Load a model into a raw effect block and return the updated 64-byte frame.
+///
+/// An empty (or missing) block starts with the amp's default header and slot, so
+/// a preset that never carried the block can still load an effect. The new
+/// model gets its own factory defaults; `model == 0` clears the slot. This is
+/// the same [`Preset::load_model`] path the desktop model picker uses.
+#[uniffi::export]
+pub fn effect_block(kind: u8, model: u16, raw: Vec<u8>) -> Vec<u8> {
+    let kind = Kind::from_code(kind);
+    let mut preset = Preset::new(protocol::BANK_LIVE, 0);
+    let mut bytes = [0u8; REPORT_SIZE];
+    let n = raw.len().min(REPORT_SIZE);
+    bytes[..n].copy_from_slice(&raw[..n]);
+    if let Some(message) = Message::from_bytes(bytes) {
+        preset.add(message);
+    }
+    if !preset.load_model(kind, model) {
+        return Vec::new();
+    }
+    preset
+        .block(kind)
+        .map(|block| block.as_bytes().to_vec())
+        .unwrap_or_default()
+}
+
 // ---------------------------------------------------------------------------
 // FUSE preset files
 // ---------------------------------------------------------------------------
@@ -643,4 +718,50 @@ pub fn product_id() -> u16 {
 #[uniffi::export]
 pub fn boot_product_id() -> u16 {
     0x0006
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loading_a_model_uses_the_same_defaults_as_the_desktop_editor() {
+        let block = effect_block(Kind::Stomp.code(), 0x003c, Vec::new());
+        assert_eq!(block.len(), REPORT_SIZE);
+        assert_eq!(&block[16..18], &[0x3c, 0x00]);
+        assert_eq!(&block[32..37], &[0x80; 5]);
+        assert_eq!(block[18], 3, "an empty stomp block gets the default slot");
+    }
+
+    #[test]
+    fn clearing_a_model_zeroes_the_parameters_and_keeps_the_frame() {
+        let loaded = effect_block(Kind::Reverb.code(), 0x000b, Vec::new());
+        let cleared = effect_block(Kind::Reverb.code(), 0, loaded);
+        assert_eq!(cleared.len(), REPORT_SIZE);
+        assert_eq!(&cleared[16..18], &[0, 0]);
+        assert!(cleared[32..].iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn an_existing_block_keeps_its_slot_when_the_model_changes() {
+        let mut raw = [0u8; REPORT_SIZE];
+        raw[0] = protocol::FRAME_MARKER;
+        raw[1] = protocol::AMP_TO_HOST;
+        raw[2] = Kind::Delay.code();
+        raw[18] = 4;
+        let block = effect_block(Kind::Delay.code(), 0x0016, raw.to_vec());
+        assert_eq!(block[18], 4);
+        assert_eq!(&block[16..18], &[0x16, 0x00]);
+        assert_eq!(&block[32..34], &[0xff, 0x80]);
+    }
+
+    #[test]
+    fn every_effect_table_starts_with_none() {
+        for kind in [Kind::Stomp, Kind::Mod, Kind::Delay, Kind::Reverb] {
+            let models = effect_models(kind.code());
+            assert!(!models.is_empty(), "{kind:?} has a model table");
+            assert_eq!(models[0].id, 0);
+            assert_eq!(models[0].name, "None");
+        }
+    }
 }
