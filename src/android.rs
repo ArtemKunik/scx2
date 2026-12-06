@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::models;
 use crate::params;
+use crate::pitch;
 use crate::protocol::{self, Dump, Kind, Message, Preset, PresetInfo, REPORT_SIZE};
 
 // ---------------------------------------------------------------------------
@@ -123,30 +124,35 @@ pub fn param_offset(index: u8) -> Option<u32> {
     params::offset_for_index(index).map(|offset| offset as u32)
 }
 
-// The amp's own tuner (`0a` control / `0b` reading) is only exposed here: the
-// v0.3.0 desktop redesign dropped these frames in favour of the USB-audio
-// tuner, but the phone app still drives the amp tuner over HID.
-const TUNER_CONTROL_TYPE: u8 = 10;
-const TUNER_INFO_TYPE: u8 = 11;
+// ---------------------------------------------------------------------------
+// tuner
+// ---------------------------------------------------------------------------
+//
+// The SCX2 (USB PID 0x000e) has no amp-side tuner: openfuse's device profile
+// marks the tuner unavailable for that PID, and the amp never answers the
+// `0a`/`0b` frames FUSE uses on the Mustang. Like the desktop editor, the
+// phone tunes from the amp's USB audio output instead, with the phone or
+// headset microphone as a fallback. Kotlin records the PCM; the pitch
+// estimate stays here so both apps read the same notes.
 
-fn tuner_control_frame(on: bool, snap: bool, mute: bool) -> [u8; REPORT_SIZE] {
-    let mut raw = [0u8; REPORT_SIZE];
-    raw[0] = TUNER_CONTROL_TYPE;
-    raw[1] = 0x01;
-    raw[2] = on as u8;
-    raw[3] = snap as u8;
-    raw[4] = mute as u8;
-    raw
-}
-
-fn tuner_info_from(raw: &[u8; REPORT_SIZE]) -> Option<(u8, i8)> {
-    (raw[0] == TUNER_INFO_TYPE).then_some((raw[2], raw[3] as i8))
-}
-
-/// Tuner control frame (host -> amp).
+/// Samples in one analysis window at this rate.
 #[uniffi::export]
-pub fn tuner_control(on: bool, snap: bool, mute: bool) -> Vec<u8> {
-    tuner_control_frame(on, snap, mute).to_vec()
+pub fn pitch_window(sample_rate: f32) -> u32 {
+    pitch::window_len(sample_rate).min(u32::MAX as usize) as u32
+}
+
+/// Analyse the newest window of samples. `None` when nothing is pitched.
+#[uniffi::export]
+pub fn pitch_estimate(samples: Vec<f32>, sample_rate: f32) -> Option<PitchReading> {
+    let estimate = pitch::estimate(&samples, sample_rate);
+    let note = estimate.note?;
+    Some(PitchReading {
+        note: note.name.to_string(),
+        octave: note.octave,
+        cents: note.cents,
+        frequency: estimate.frequency.unwrap_or(0.0),
+        level: estimate.level,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -179,15 +185,6 @@ pub fn classify_notice(raw: Vec<u8>) -> Option<Notice> {
 #[uniffi::export]
 pub fn boot_banner(raw: Vec<u8>) -> Option<String> {
     protocol::boot_banner(&raw)
-}
-
-/// The tuner reading from a report, if this report carries one.
-#[uniffi::export]
-pub fn tuner_info(raw: Vec<u8>) -> Option<TunerReading> {
-    let mut buf = [0u8; REPORT_SIZE];
-    let n = raw.len().min(REPORT_SIZE);
-    buf[..n].copy_from_slice(&raw[..n]);
-    tuner_info_from(&buf).map(|(tone, cents)| TunerReading { tone, cents })
 }
 
 // ---------------------------------------------------------------------------
@@ -417,13 +414,18 @@ pub struct Voice {
     pub name: String,
 }
 
-/// A tuner reading from the amp.
+/// One pitch estimate for the tuner readout.
 #[derive(uniffi::Record)]
-pub struct TunerReading {
-    /// Chromatic tone index: 0 = A, 1 = A#, ..., 11 = G#, 12 = none.
-    pub tone: u8,
-    /// Signed cents offset from the nearest note.
-    pub cents: i8,
+pub struct PitchReading {
+    /// Note name without the octave, e.g. "E".
+    pub note: String,
+    /// Scientific octave, e.g. 2 for the low E.
+    pub octave: i32,
+    /// Negative is flat, positive sharp.
+    pub cents: f32,
+    pub frequency: f32,
+    /// RMS that produced the estimate, for the signal meter.
+    pub level: f32,
 }
 
 /// A preset as the Kotlin UI sees it.

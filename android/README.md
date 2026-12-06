@@ -15,9 +15,16 @@ FUSE preset files) stays in the Rust core and is shared with the desktop
   also warns about.
 * Effect slots: model name, slot, and the verified fast bypass frame.
 * Save the live buffer to an amp or FX bank slot.
-* Amp-native tuner with mute (the `0a`/`0b` frames).
+* Tuner fed by the amp's USB audio output (the phone microphone is the
+  fallback), with the same Rust pitch estimate the desktop editor uses.
 * Demo mode: the replay dump in `app/src/main/assets/demo.json` opens without
   hardware, so the UI can be exercised on an emulator.
+
+The SCX2 (USB PID `0x000e`) has no amp-side tuner: the `0a`/`0b` frames FUSE
+uses on the Mustang are never answered, and openfuse's device profile marks
+the tuner unavailable for that PID. The phone therefore tunes from the amp's
+USB capture input, exactly like the desktop editor, instead of sending those
+frames.
 
 Not in this build yet: effect parameter editors, `.fuse` import/export, restore,
 firmware update, USB recording level. The Rust surface for `.fuse`/backup JSON
@@ -71,10 +78,16 @@ android/
   run.sh                 build, install, launch
   app/src/main/kotlin/com/scx2/amp/
     AmpUsb.kt            UsbManager, permission, claim, interrupt reader
+    AudioTuner.kt        USB/mic capture -> pitch_estimate
     AmpViewModel.kt      state machine + Rust calls
-    ui/AmpApp.kt         Compose tabs: Connect, Live, Presets, Tuner
-    ui/Theme.kt          dark tweed-ish Material 3 colours
+    ui/AmpApp.kt         Compose screens: Live, Presets, Tuner, Connect
+    ui/Theme.kt          the desktop palette, IBM Plex, square surfaces
 ```
+
+The UI follows `docs/design.md`: black stage, graphite panels, one-pixel
+hairlines, amber for the one action, IBM Plex Sans/Mono (bundled from
+`assets/fonts`), tracked caps labels and mono numbers. There is no tab bar made
+of icons or pills; the four screens are tracked words under the header.
 
 The generated binding lands in
 `app/build/generated/uniffi/com/scx2/core/scx2.kt` and the native libraries in

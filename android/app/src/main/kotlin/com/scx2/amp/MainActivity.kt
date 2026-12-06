@@ -24,4 +24,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshDevice()
     }
+
+    override fun onPause() {
+        viewModel.stopTuner()
+        super.onPause()
+    }
 }
