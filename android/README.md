@@ -15,8 +15,11 @@ FUSE preset files) stays in the Rust core and is shared with the desktop
   also warns about.
 * Effect slots: model name, slot, and the verified fast bypass frame.
 * Save the live buffer to an amp or FX bank slot.
-* Tuner fed by the amp's USB audio output (the phone microphone is the
-  fallback), with the same Rust pitch estimate the desktop editor uses.
+* Polyphonic tuner fed by the amp's USB audio output (the phone microphone is
+  the fallback), with the same Rust tracker the desktop editor uses: the big
+  note plus the six-string row, each string with its own cents. The screen
+  names the input it picked (`AMP USB AUDIO` / `PHONE MICROPHONE`) above the
+  device name.
 * Demo mode: the replay dump in `app/src/main/assets/demo.json` opens without
   hardware, so the UI can be exercised on an emulator.
 

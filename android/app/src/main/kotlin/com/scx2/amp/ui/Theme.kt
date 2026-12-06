@@ -32,6 +32,9 @@ object Scx2 {
     val TextTertiary = Color(0xFF6A665F)
     val Amber = Color(0xFFFFB347)
     val Red = Color(0xFFFF6B5E)
+    /** The desktop tuner's in-tune green, the one exception to amber. */
+    val InTune = Color(0xFF7ECF8F)
+    val InTuneDim = Color(0xFF203428)
     /** Oxblood grille cloth, the one place the amp's era shows. */
     val Grille = Color(0xFF1B0E0C)
     val GrilleDark = Color(0xFF120807)

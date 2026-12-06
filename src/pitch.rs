@@ -1,9 +1,10 @@
-//! Monophonic pitch detection for the phone tuner.
+//! Pitch detection shared by the desktop editor and the phone app.
 //!
-//! The desktop tuner streams a preallocated YIN tracker from its audio
-//! callback (`src/tuner.rs`). Android records in fixed blocks, so this module
-//! offers the same estimate as a pure function over one window; the constants
-//! and the note mapping match the desktop one.
+//! The desktop tuner streams [`PitchTracker`] from its audio callback; Android
+//! feeds the same tracker from `AudioTuner.kt`. Moving it here keeps the big
+//! note and the six-string row identical on both screens.
+
+use std::collections::VecDeque;
 
 /// Guitar range, with a little room for drop tunings.
 pub const MIN_FREQ: f32 = 55.0;
@@ -18,6 +19,16 @@ const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 
+/// Standard tuning, low string first: (name, frequency at A4 = 440 Hz).
+pub const STRINGS: [(&str, f32); 6] = [
+    ("E2", 82.4069),
+    ("A2", 110.0),
+    ("D3", 146.8324),
+    ("G3", 195.9977),
+    ("B3", 246.9417),
+    ("E4", 329.6276),
+];
+
 /// A frequency rounded to the nearest equal-tempered note.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Note {
@@ -28,6 +39,51 @@ pub struct Note {
 }
 
 /// One pitch estimate and the signal level that produced it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading {
+    pub frequency: Option<f32>,
+    pub level: f32,
+}
+
+impl Default for Reading {
+    fn default() -> Self {
+        Reading {
+            frequency: None,
+            level: 0.0,
+        }
+    }
+}
+
+/// How one open string is doing, whether or not the others are ringing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StringReading {
+    /// False when the string is not part of what is sounding.
+    pub active: bool,
+    /// Negative is flat, positive sharp. Only meaningful when `active`.
+    pub cents: f32,
+    /// Strength of the string's fundamental and second harmonic.
+    pub level: f32,
+}
+
+/// Everything one analysis window produced.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Analysis {
+    /// The monophonic estimate, used for the large note readout.
+    pub reading: Reading,
+    /// Per string estimates, used for the polyphonic row.
+    pub strings: [StringReading; 6],
+}
+
+impl Default for Analysis {
+    fn default() -> Self {
+        Analysis {
+            reading: Reading::default(),
+            strings: [StringReading::default(); 6],
+        }
+    }
+}
+
+/// One stateless estimate for callers that only have a window, not a stream.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Estimate {
     pub frequency: Option<f32>,
@@ -76,70 +132,265 @@ pub fn estimate(samples: &[f32], sample_rate: f32) -> Estimate {
     if samples.len() < window {
         return Estimate::default();
     }
-    let slice = &samples[samples.len() - window..];
-
-    // Remove DC before both RMS and pitch analysis. The amp's USB output can
-    // carry a small offset, which biases the difference function.
-    let mean = slice.iter().sum::<f32>() / window as f32;
-    let work: Vec<f32> = slice.iter().map(|sample| sample - mean).collect();
-    let level = (work.iter().map(|sample| sample * sample).sum::<f32>() / window as f32).sqrt();
-    let frequency = if level >= SILENCE {
-        yin(&work, sample_rate)
-    } else {
-        None
+    let mut tracker = PitchTracker::new(sample_rate);
+    let mut last = None;
+    for sample in &samples[samples.len() - window..] {
+        if let Some(analysis) = tracker.push(*sample) {
+            last = Some(analysis);
+        }
+    }
+    let Some(analysis) = last else {
+        return Estimate::default();
     };
     Estimate {
-        frequency,
-        level,
-        note: frequency.and_then(note_for),
+        frequency: analysis.reading.frequency,
+        level: analysis.reading.level,
+        note: analysis.reading.frequency.and_then(note_for),
     }
 }
 
-fn yin(work: &[f32], sample_rate: f32) -> Option<f32> {
-    let min_lag = ((sample_rate / MAX_FREQ).floor() as usize).max(1);
-    let max_lag = ((sample_rate / MIN_FREQ).ceil() as usize).clamp(min_lag + 1, work.len() / 2);
-    let compare = work.len().saturating_sub(max_lag);
-    if compare < min_lag * 2 {
-        return None;
-    }
+/// Streaming YIN pitch detector with fixed buffers, safe to run in a callback.
+pub struct PitchTracker {
+    sample_rate: f32,
+    window: usize,
+    hop: usize,
+    samples: VecDeque<f32>,
+    work: Vec<f32>,
+    difference: Vec<f32>,
+    cumulative: Vec<f32>,
+    min_lag: usize,
+    max_lag: usize,
+    /// Hann window, so the string probes do not leak between harmonics.
+    hann: Vec<f32>,
+    probes: [StringProbe; 6],
+}
 
-    let mut difference = vec![0.0f32; max_lag + 2];
-    for tau in 1..=max_lag {
-        let mut sum = 0.0;
-        for index in 0..compare {
-            let delta = work[index] - work[index + tau];
-            sum += delta * delta;
+/// One open string tracked by a narrow-band DFT. Comparing the phase of two
+/// consecutive windows gives the frequency offset well below one FFT bin.
+struct StringProbe {
+    frequency: f32,
+    /// Phase of the previous window, or `None` while the string is quiet.
+    phase: Option<f32>,
+    /// Smoothed last estimate, so the display does not flicker.
+    cents: f32,
+}
+
+impl PitchTracker {
+    pub fn new(sample_rate: f32) -> Self {
+        let window = window_len(sample_rate);
+        let hop = (window / 2).max(1);
+        let min_lag = ((sample_rate / MAX_FREQ).floor() as usize).max(1);
+        let max_lag = ((sample_rate / MIN_FREQ).ceil() as usize).clamp(min_lag + 1, window / 2);
+        let hann = (0..window)
+            .map(|index| {
+                let phase = std::f32::consts::TAU * index as f32 / (window.max(2) - 1) as f32;
+                0.5 - 0.5 * phase.cos()
+            })
+            .collect();
+        PitchTracker {
+            sample_rate,
+            window,
+            hop,
+            samples: VecDeque::with_capacity(window),
+            work: Vec::with_capacity(window),
+            difference: vec![0.0; max_lag + 2],
+            cumulative: vec![0.0; max_lag + 2],
+            min_lag,
+            max_lag,
+            hann,
+            probes: STRINGS.map(|(_, frequency)| StringProbe {
+                frequency,
+                phase: None,
+                cents: 0.0,
+            }),
         }
-        difference[tau] = sum;
     }
 
-    let mut cumulative = vec![0.0f32; max_lag + 2];
-    cumulative[0] = 1.0;
-    let mut running = 0.0;
-    for tau in 1..=max_lag {
-        running += difference[tau];
-        cumulative[tau] = if running > 0.0 {
-            difference[tau] * tau as f32 / running
-        } else {
-            1.0
-        };
+    pub fn sample_rate(&self) -> f32 {
+        self.sample_rate
     }
 
-    let mut tau = min_lag;
-    while tau <= max_lag {
-        if cumulative[tau] < YIN_THRESHOLD {
-            while tau + 1 <= max_lag && cumulative[tau + 1] < cumulative[tau] {
-                tau += 1;
-            }
-            let period = tau as f32 + parabolic_offset(&cumulative, tau);
-            if period > 0.0 {
-                return Some(sample_rate / period);
-            }
+    /// Feed one mono sample. Returns an analysis when a full window is ready.
+    pub fn push(&mut self, sample: f32) -> Option<Analysis> {
+        if !sample.is_finite() {
             return None;
         }
-        tau += 1;
+        if self.samples.len() == self.window {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(sample);
+        if self.samples.len() < self.window {
+            return None;
+        }
+
+        let analysis = self.analyze();
+        for _ in 0..self.hop {
+            self.samples.pop_front();
+        }
+        Some(analysis)
     }
-    None
+
+    fn analyze(&mut self) -> Analysis {
+        self.work.clear();
+        self.work.extend(self.samples.iter().copied());
+
+        // Remove DC before both RMS and pitch analysis. The amp's USB output
+        // can carry a small offset, which biases the difference function.
+        let mean = self.work.iter().sum::<f32>() / self.work.len() as f32;
+        for sample in &mut self.work {
+            *sample -= mean;
+        }
+        let level = (self.work.iter().map(|sample| sample * sample).sum::<f32>()
+            / self.work.len() as f32)
+            .sqrt();
+        let frequency = if level >= SILENCE { self.yin() } else { None };
+        let strings = analyse_strings(
+            &self.work,
+            &self.hann,
+            &mut self.probes,
+            self.sample_rate,
+            self.hop,
+            level,
+        );
+        Analysis {
+            reading: Reading { frequency, level },
+            strings,
+        }
+    }
+
+    fn yin(&mut self) -> Option<f32> {
+        let compare = self.work.len().saturating_sub(self.max_lag);
+        if compare < self.min_lag * 2 {
+            return None;
+        }
+
+        for tau in 1..=self.max_lag {
+            let mut sum = 0.0;
+            for index in 0..compare {
+                let delta = self.work[index] - self.work[index + tau];
+                sum += delta * delta;
+            }
+            self.difference[tau] = sum;
+        }
+
+        let mut running = 0.0;
+        self.cumulative[0] = 1.0;
+        for tau in 1..=self.max_lag {
+            running += self.difference[tau];
+            self.cumulative[tau] = if running > 0.0 {
+                self.difference[tau] * tau as f32 / running
+            } else {
+                1.0
+            };
+        }
+
+        let mut tau = self.min_lag;
+        while tau <= self.max_lag {
+            if self.cumulative[tau] < YIN_THRESHOLD {
+                while tau + 1 <= self.max_lag && self.cumulative[tau + 1] < self.cumulative[tau] {
+                    tau += 1;
+                }
+                let period = tau as f32 + parabolic_offset(&self.cumulative, tau);
+                if period > 0.0 {
+                    return Some(self.sample_rate / period);
+                }
+                return None;
+            }
+            tau += 1;
+        }
+        None
+    }
+}
+
+/// Analyse all six open strings at once.
+///
+/// Each string gets a narrow-band DFT at its open frequency. Its magnitude says
+/// whether the string is sounding; the phase advance between two windows says
+/// how far it is from pitch, at a resolution far finer than one DFT bin.
+fn analyse_strings(
+    work: &[f32],
+    hann: &[f32],
+    probes: &mut [StringProbe; 6],
+    sample_rate: f32,
+    hop: usize,
+    level: f32,
+) -> [StringReading; 6] {
+    let mut readings = [StringReading::default(); 6];
+    let normalize = 2.0 / hann.iter().sum::<f32>().max(1e-6);
+    let floor = (level * 0.15).max(0.0025);
+    let hop = hop.max(1) as f32;
+
+    for (index, probe) in probes.iter_mut().enumerate() {
+        let (re, im) = dft(work, hann, probe.frequency, sample_rate);
+        let fundamental = (re * re + im * im).sqrt() * normalize;
+        let (re2, im2) = dft(work, hann, probe.frequency * 2.0, sample_rate);
+        let harmonic = (re2 * re2 + im2 * im2).sqrt() * normalize;
+        let strength = fundamental + 0.5 * harmonic;
+
+        if strength < floor {
+            probe.phase = None;
+            continue;
+        }
+
+        let phase = im.atan2(re);
+        let Some(previous) = probe.phase else {
+            // First window of a note: no phase to compare against yet.
+            probe.phase = Some(phase);
+            probe.cents = 0.0;
+            readings[index] = StringReading {
+                active: true,
+                cents: 0.0,
+                level: strength,
+            };
+            continue;
+        };
+        probe.phase = Some(phase);
+
+        let advance = wrap_phase(
+            phase - previous - std::f32::consts::TAU * probe.frequency * hop / sample_rate,
+        );
+        let offset = advance * sample_rate / (std::f32::consts::TAU * hop);
+        let raw = 1200.0 * (offset / probe.frequency + 1.0).log2();
+        if raw.abs() > 90.0 {
+            // Nearly a semitone out: some other note is ringing here.
+            continue;
+        }
+        probe.cents = probe.cents * 0.45 + raw * 0.55;
+        readings[index] = StringReading {
+            active: true,
+            cents: probe.cents.clamp(-50.0, 50.0),
+            level: strength,
+        };
+    }
+    readings
+}
+
+/// Real and imaginary parts of the DFT at `frequency`, Hann-windowed.
+fn dft(work: &[f32], hann: &[f32], frequency: f32, sample_rate: f32) -> (f32, f32) {
+    let step = -std::f64::consts::TAU * frequency as f64 / sample_rate as f64;
+    let (step_re, step_im) = (step.cos(), step.sin());
+    let (mut re, mut im) = (1.0f64, 0.0f64);
+    let (mut sum_re, mut sum_im) = (0.0f64, 0.0f64);
+    for (sample, window) in work.iter().zip(hann) {
+        let value = *sample as f64 * *window as f64;
+        sum_re += value * re;
+        sum_im += value * im;
+        let next_re = re * step_re - im * step_im;
+        im = re * step_im + im * step_re;
+        re = next_re;
+    }
+    (sum_re as f32, sum_im as f32)
+}
+
+fn wrap_phase(phase: f32) -> f32 {
+    let tau = std::f32::consts::TAU;
+    let mut wrapped = phase % tau;
+    if wrapped > std::f32::consts::PI {
+        wrapped -= tau;
+    } else if wrapped < -std::f32::consts::PI {
+        wrapped += tau;
+    }
+    wrapped
 }
 
 fn parabolic_offset(values: &[f32], tau: usize) -> f32 {

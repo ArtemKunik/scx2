@@ -67,6 +67,7 @@ import com.scx2.amp.KNOBS
 import com.scx2.amp.Link
 import com.scx2.amp.LiveUi
 import com.scx2.amp.PresetUi
+import com.scx2.amp.StringTuneUi
 import com.scx2.amp.TunerUi
 import kotlin.math.roundToInt
 
@@ -916,14 +917,44 @@ private fun TunerScreen(ui: AmpUi, vm: AmpViewModel) {
                     color = if (tuner.on) Scx2.Amber else Scx2.TextTertiary,
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Caps("Input")
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .background(
+                            when {
+                                !tuner.on -> Scx2.TextTertiary
+                                tuner.input == "AMP USB AUDIO" -> Scx2.InTune
+                                else -> Scx2.Amber
+                            },
+                        ),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        !tuner.on -> "not listening"
+                        tuner.input.isNotBlank() -> tuner.input.lowercase()
+                            .replaceFirstChar { it.uppercase() }
+                        else -> "picking an input"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (tuner.on) Scx2.Text else Scx2.TextTertiary,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
             Mono(
-                tuner.source.ifBlank { "amp USB output, then the phone microphone" },
-                color = Scx2.TextSecondary,
-                size = 11,
+                tuner.source.ifBlank { "Amp USB output when present, then the phone microphone" },
+                color = Scx2.TextTertiary,
+                size = 10,
             )
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
+            StringRow(tuner.strings, tuner.on)
+
+            Spacer(Modifier.height(14.dp))
             Text(
                 noteLabel(tuner),
                 style = MaterialTheme.typography.displayLarge,
@@ -985,6 +1016,105 @@ private fun TunerScreen(ui: AmpUi, vm: AmpViewModel) {
         )
     }
 }
+
+/// The desktop's six-string row: every open string at once, each with its own
+/// cents ruler. Inactive strings stay quiet instead of guessing.
+@Composable
+private fun StringRow(strings: List<StringTuneUi>, listening: Boolean) {
+    val readings = if (strings.size == STRING_NAMES.size) {
+        strings
+    } else {
+        STRING_NAMES.map { StringTuneUi(name = it, active = false, cents = 0) }
+    }
+
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        readings.forEachIndexed { index, string ->
+            val inTune = string.active && kotlin.math.abs(string.cents) <= 5
+            val edge = when {
+                inTune -> Scx2.InTune
+                string.active -> Scx2.Amber.copy(alpha = 0.55f)
+                else -> Scx2.Hairline
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .height(54.dp)
+                    .background(
+                        when {
+                            !string.active -> Color.Transparent
+                            inTune -> Scx2.InTuneDim
+                            else -> Scx2.Raised
+                        },
+                    )
+                    .border(1.dp, edge)
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        STRING_NAMES[index].take(1),
+                        fontFamily = PlexSans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                        color = if (string.active) Scx2.Text else Scx2.TextTertiary,
+                    )
+                    Spacer(Modifier.width(1.dp))
+                    Mono(
+                        STRING_NAMES[index].drop(1),
+                        color = Scx2.TextTertiary,
+                        size = 8,
+                    )
+                }
+                if (string.active) {
+                    Mono(
+                        "%+d".format(string.cents),
+                        color = if (inTune) Scx2.InTune else Scx2.Amber,
+                        size = 9,
+                        weight = FontWeight.Medium,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                val cents = if (string.active) string.cents.coerceIn(-50, 50) else 0
+                Canvas(Modifier.fillMaxWidth().height(7.dp)) {
+                    val middle = size.width / 2f
+                    drawLine(
+                        color = Scx2.Hairline,
+                        start = Offset(0f, size.height - 1.dp.toPx()),
+                        end = Offset(size.width, size.height - 1.dp.toPx()),
+                        strokeWidth = 1f,
+                    )
+                    drawLine(
+                        color = Scx2.Hairline,
+                        start = Offset(middle, size.height - 3.dp.toPx()),
+                        end = Offset(middle, size.height),
+                        strokeWidth = 1f,
+                    )
+                    if (string.active) {
+                        val x = middle + (size.width / 2f - 2.dp.toPx()) * cents / 50f
+                        drawLine(
+                            color = if (inTune) Scx2.InTune else Scx2.Amber,
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = 1.5.dp.toPx(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (listening && readings.none { it.active }) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Strum all six, or play one string — the row follows what is ringing.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Scx2.TextTertiary,
+        )
+    }
+}
+
+private val STRING_NAMES = listOf("E2", "A2", "D3", "G3", "B3", "E4")
 
 private fun noteLabel(tuner: TunerUi): String =
     if (tuner.on && tuner.note != "–") "${tuner.note}${tuner.octave}" else "–"
