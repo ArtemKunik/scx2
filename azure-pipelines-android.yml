@@ -1,0 +1,291 @@
+# Android release pipeline for the SCX2 phone app.
+#
+# Builds the Rust core for arm64-v8a + x86_64, lets UniFFI generate the Kotlin
+# binding, assembles the debug APK, and publishes it to the public `apk` blob
+# container that the SmartPositionAssistant download page reads:
+#
+#   https://sptrainerbins.blob.core.windows.net/apk/SCX2.apk
+#   https://sptrainerbins.blob.core.windows.net/apk/scx2-version.json
+#
+# The Static Web App is not rebuilt or redeployed: SWA replaces its whole
+# content on every deploy, so binaries live in blob storage and only the
+# version sidecar changes per release. The `scx2-android` entry in
+# Capp/capp.client/src/config/appBuilds.js (SmartPositionAssistant repo) points
+# at these two blobs.
+#
+# The first pipeline run registers itself: it can be queued manually from Azure
+# DevOps, and it also runs on every push to main that touches the app/core.
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - android/**
+      - src/**
+      - Cargo.toml
+      - Cargo.lock
+      - uniffi.toml
+      - azure-pipelines-android.yml
+
+pr: none
+
+variables:
+  azureSubscription: "SmartPositionConnection"
+  APK_STORAGE_ACCOUNT: "sptrainerbins"
+  APK_STORAGE_CONTAINER: "apk"
+  APK_BLOB_NAME: "SCX2.apk"
+  APK_VERSION_BLOB_NAME: "scx2-version.json"
+  ANDROID_ARTIFACT_NAME: "scx2-android-apk"
+  ANDROID_NDK_VERSION: "27.0.12077973"
+
+stages:
+  # ──────────────── Build ────────────────
+  - stage: Build
+    displayName: Build Android APK
+    jobs:
+      - job: BuildApk
+        displayName: Build Debug APK
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            submodules: false
+            persistCredentials: false
+
+          # Gradle 8.9 / AGP 8.7 are tested on JDK 17–21. Hosted images now
+          # default JAVA_HOME to a newer JDK, which makes Gradle die with a
+          # bare version message, so pin 17 explicitly.
+          - script: |
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends openjdk-17-jdk-headless
+              echo "##vso[task.setvariable variable=JAVA_HOME]/usr/lib/jvm/java-17-openjdk-amd64"
+            displayName: Install JDK 17
+
+          - script: |
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --profile minimal
+              echo "##vso[task.prependpath]$HOME/.cargo/bin"
+              rustup target add aarch64-linux-android x86_64-linux-android
+              cargo install cargo-ndk --locked
+            displayName: Install Rust Android toolchain
+
+          # The hosted image ships an Android SDK but not necessarily the NDK
+          # that android/build-rust.sh picks up. sdkmanager is idempotent.
+          - script: |
+              set -euo pipefail
+              SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+              export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
+              SDKMANAGER="$(find "$SDK/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -1)"
+              if [ -z "$SDKMANAGER" ]; then
+                echo "##[error]sdkmanager not found under $SDK/cmdline-tools"
+                exit 1
+              fi
+              yes | "$SDKMANAGER" --licenses >/dev/null || true
+              "$SDKMANAGER" --install \
+                "platforms;android-35" \
+                "build-tools;34.0.0" \
+                "ndk;$(ANDROID_NDK_VERSION)"
+              echo "##vso[task.setvariable variable=ANDROID_SDK_ROOT]$SDK"
+              echo "##vso[task.setvariable variable=ANDROID_HOME]$SDK"
+              echo "##vso[task.setvariable variable=ANDROID_NDK_HOME]$SDK/ndk/$(ANDROID_NDK_VERSION)"
+            displayName: Install Android SDK and NDK
+
+          - task: Cache@2
+            displayName: "Cache: cargo registry"
+            continueOnError: true
+            inputs:
+              key: 'cargo-registry | "$(Agent.OS)" | Cargo.lock'
+              restoreKeys: |
+                cargo-registry | "$(Agent.OS)"
+              path: $(Agent.HomeDirectory)/.cargo/registry
+
+          - task: Cache@2
+            displayName: "Cache: gradle"
+            continueOnError: true
+            inputs:
+              key: 'gradle | "$(Agent.OS)" | android/gradle/wrapper/gradle-wrapper.properties | android/app/build.gradle.kts'
+              restoreKeys: |
+                gradle | "$(Agent.OS)"
+              path: $(Agent.HomeDirectory)/.gradle
+
+          # Gradle's preBuild task runs android/build-rust.sh, which cross-builds
+          # the Rust core with cargo-ndk and regenerates the UniFFI binding.
+          - script: |
+              set -euo pipefail
+              # versionCode has to grow for every published APK or Android
+              # refuses to install it over the previous release. Azure build ids
+              # are monotonic, so 1000 + id is always above the committed 9.
+              version_code="$((1000 + $(Build.BuildId)))"
+              echo "##vso[task.setvariable variable=SCX2_VERSION_CODE]$version_code"
+              ./gradlew :app:assembleDebug --no-daemon --console=plain \
+                -Pscx2VersionCode="$version_code"
+            workingDirectory: android
+            displayName: Assemble debug APK
+            env:
+              JAVA_HOME: $(JAVA_HOME)
+              ANDROID_SDK_ROOT: $(ANDROID_SDK_ROOT)
+              ANDROID_HOME: $(ANDROID_HOME)
+              ANDROID_NDK_HOME: $(ANDROID_NDK_HOME)
+
+          # Stage the APK under its public blob name and write the sidecar the
+          # download page reads ({ versionName, gitCommit, buildDate }).
+          - script: |
+              set -euo pipefail
+              staging="$(Build.ArtifactStagingDirectory)/android"
+              mkdir -p "$staging"
+              cp android/app/build/outputs/apk/debug/app-debug.apk "$staging/$(APK_BLOB_NAME)"
+
+              version_name="$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' android/app/build.gradle.kts | head -n 1)"
+              version_code="$(SCX2_VERSION_CODE)"
+              commit="$(Build.SourceVersion)"
+              build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+              python3 - "$staging/$(APK_VERSION_BLOB_NAME)" \
+                "$version_name" "$version_code" "$commit" "$build_date" "$(Build.BuildId)" <<'PY'
+              import json, sys
+              out, version_name, version_code, commit, build_date, build_id = sys.argv[1:]
+              json.dump(
+                  {
+                      "versionName": version_name,
+                      "versionCode": int(version_code or 0),
+                      "gitCommit": commit[:8],
+                      "gitCommitFull": commit,
+                      "buildDate": build_date,
+                      "buildId": build_id,
+                  },
+                  open(out, "w"),
+                  indent=2,
+              )
+              PY
+
+              echo "Staged:"
+              ls -l "$staging"
+            displayName: Stage APK and version sidecar
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish Android APK
+            inputs:
+              targetPath: "$(Build.ArtifactStagingDirectory)/android"
+              artifact: "$(ANDROID_ARTIFACT_NAME)"
+
+  # ──────────────── Publish ────────────────
+  # Uploads two blobs; no SWA deploy, so a release costs seconds rather than a
+  # full frontend rebuild. The container and CORS rule are (re)asserted through
+  # the ARM management plane because blob data-plane access is not available
+  # from every CI agent.
+  - stage: Publish
+    displayName: Publish APK to Blob Storage
+    dependsOn: Build
+    condition: succeeded()
+    jobs:
+      - job: UploadApk
+        displayName: Upload APK to Azure Blob Storage
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: none
+
+          - task: DownloadPipelineArtifact@2
+            displayName: Download Android artifact
+            inputs:
+              buildType: current
+              artifactName: "$(ANDROID_ARTIFACT_NAME)"
+              targetPath: "$(Pipeline.Workspace)/apk"
+
+          - task: AzureCLI@2
+            displayName: Upload APK + scx2-version.json
+            inputs:
+              azureSubscription: "$(azureSubscription)"
+              scriptType: bash
+              scriptLocation: inlineScript
+              addSpnToEnvironment: true
+              inlineScript: |
+                set -euo pipefail
+
+                apk_file="$(Pipeline.Workspace)/apk/$(APK_BLOB_NAME)"
+                version_file="$(Pipeline.Workspace)/apk/$(APK_VERSION_BLOB_NAME)"
+                [ -f "$apk_file" ] || { echo "##[error]APK not found: $apk_file"; exit 1; }
+                [ -f "$version_file" ] || { echo "##[error]Version sidecar not found: $version_file"; exit 1; }
+
+                subscription_id="$(az account show --query id -o tsv)"
+                account_scope="/subscriptions/${subscription_id}/resourceGroups/rg-smartposition/providers/Microsoft.Storage/storageAccounts/$(APK_STORAGE_ACCOUNT)"
+
+                # 1. Public-read container (idempotent).
+                az rest --method put \
+                  --uri "${account_scope}/blobServices/default/containers/$(APK_STORAGE_CONTAINER)?api-version=2023-01-01" \
+                  --body '{"properties":{"publicAccess":"Blob"}}' \
+                  --output none
+
+                # 2. CORS for the Static Web App origin, merged into the current
+                #    blob-service properties instead of clobbering them.
+                blob_service_uri="${account_scope}/blobServices/default?api-version=2023-01-01"
+                current_props="$(az rest --method get --uri "${blob_service_uri}")"
+                merged_body="$(python3 - "$current_props" <<'PY'
+                import json, sys
+                props = json.loads(sys.argv[1]).get("properties", {})
+                props["cors"] = {
+                    "corsRules": [{
+                        "allowedOrigins": ["*"],
+                        "allowedMethods": ["GET", "HEAD", "OPTIONS"],
+                        "allowedHeaders": ["*"],
+                        "exposedHeaders": ["*"],
+                        "maxAgeInSeconds": 3600,
+                    }]
+                }
+                print(json.dumps({"properties": props}))
+                PY
+                )"
+                az rest --method put --uri "${blob_service_uri}" --body "$merged_body" --output none
+
+                # 3. Upload the APK and its sidecar.
+                account_key="$(az storage account keys list \
+                  --resource-group rg-smartposition \
+                  --account-name "$(APK_STORAGE_ACCOUNT)" \
+                  --query '[0].value' -o tsv)"
+
+                az storage blob upload \
+                  --account-name "$(APK_STORAGE_ACCOUNT)" \
+                  --account-key "$account_key" \
+                  --container-name "$(APK_STORAGE_CONTAINER)" \
+                  --name "$(APK_BLOB_NAME)" \
+                  --file "$apk_file" \
+                  --overwrite \
+                  --content-type "application/vnd.android.package-archive" \
+                  --content-disposition "attachment; filename=$(APK_BLOB_NAME)" \
+                  --content-cache-control "no-cache, no-store, must-revalidate"
+
+                az storage blob upload \
+                  --account-name "$(APK_STORAGE_ACCOUNT)" \
+                  --account-key "$account_key" \
+                  --container-name "$(APK_STORAGE_CONTAINER)" \
+                  --name "$(APK_VERSION_BLOB_NAME)" \
+                  --file "$version_file" \
+                  --overwrite \
+                  --content-type "application/json" \
+                  --content-cache-control "no-cache, no-store, must-revalidate"
+
+                echo "Published: https://$(APK_STORAGE_ACCOUNT).blob.core.windows.net/$(APK_STORAGE_CONTAINER)/$(APK_BLOB_NAME)"
+
+          # Prove the public URL serves this build, not a cached older one.
+          - bash: |
+              set -euo pipefail
+              base="https://$(APK_STORAGE_ACCOUNT).blob.core.windows.net/$(APK_STORAGE_CONTAINER)"
+              expected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["gitCommitFull"])' \
+                "$(Pipeline.Workspace)/apk/$(APK_VERSION_BLOB_NAME)")"
+              for attempt in 1 2 3 4 5; do
+                served="$(curl -fsS "$base/$(APK_VERSION_BLOB_NAME)?smoke=$(Build.BuildId)" \
+                  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("gitCommitFull",""))' || true)"
+                if [ "$served" = "$expected" ]; then
+                  echo "Smoke OK: $base/$(APK_VERSION_BLOB_NAME) serves commit $expected"
+                  curl -fsSI "$base/$(APK_BLOB_NAME)?smoke=$(Build.BuildId)" | head -n 1
+                  exit 0
+                fi
+                echo "attempt $attempt: sidecar not updated yet, retrying in 10s..."
+                sleep 10
+              done
+              echo "##[error]Smoke check failed: sidecar does not serve commit $expected"
+              exit 1
+            displayName: Verify published APK and sidecar

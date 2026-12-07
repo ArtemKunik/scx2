@@ -10,6 +10,10 @@ val repoRoot = rootProject.projectDir.parentFile
 val uniffiDir = layout.buildDirectory.dir("generated/uniffi")
 val rustLibsDir = layout.buildDirectory.dir("rustJniLibs")
 
+// CI overrides this with a monotonic value (1000 + Azure DevOps build id) so
+// every published APK installs over the previous one. Local builds keep 9.
+val ciVersionCode = (findProperty("scx2VersionCode") as String?)?.toIntOrNull()
+
 android {
     namespace = "com.scx2.amp"
     compileSdk = 35
@@ -18,7 +22,7 @@ android {
         applicationId = "com.scx2.amp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
+        versionCode = ciVersionCode ?: 9
         versionName = "0.1.8"
         ndk {
             // The build script compiles whichever of these targets are
