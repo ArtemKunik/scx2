@@ -360,7 +360,7 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
         return
     }
 
-    var voiceOpen by remember { mutableStateOf(false) }
+    var ampOpen by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
@@ -368,7 +368,7 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
     ) {
         LiveTitle(live)
         FrontPanel(live, vm)
-        Cabinet(live) { voiceOpen = true }
+        Cabinet(live) { ampOpen = true }
         SectionRow("Signal chain", "${live.effects.count { it.loaded }} of 4 loaded")
         live.effects.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -385,15 +385,13 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
         )
     }
 
-    if (voiceOpen) {
-        VoiceDialog(
+    if (ampOpen) {
+        AmpPickerDialog(
             ui = ui,
             live = live,
-            onDismiss = { voiceOpen = false },
-            onPick = { index ->
-                voiceOpen = false
-                vm.setVoice(index)
-            },
+            onDismiss = { ampOpen = false },
+            onPickVoice = { vm.setVoice(it) },
+            onPickCabinet = { vm.setCabinet(it) },
         )
     }
     ui.editor?.let { editor ->
@@ -566,8 +564,21 @@ private fun Cabinet(live: LiveUi, onVoice: () -> Unit) {
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.8.sp,
                     color = Scx2.Amber,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Text("CHANGE VOICE", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    live.cabinetName ?: "No speaker",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Scx2.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "CHANGE VOICE & SPEAKER",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Scx2.TextTertiary,
+                )
             }
         }
     }
@@ -628,24 +639,29 @@ private fun EffectBay(effect: EffectUi, modifier: Modifier = Modifier, vm: AmpVi
 }
 
 @Composable
-private fun VoiceDialog(
+private fun AmpPickerDialog(
     ui: AmpUi,
     live: LiveUi,
     onDismiss: () -> Unit,
-    onPick: (Int) -> Unit,
+    onPickVoice: (Int) -> Unit,
+    onPickCabinet: (Int) -> Unit,
 ) {
     ScxDialog(onDismiss) {
-        Caps("Voice")
+        Caps("Amp")
         Spacer(Modifier.height(6.dp))
-        Text("Choose an amp voice", style = MaterialTheme.typography.titleMedium)
+        Text("Choose the voice and the speaker", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
-        LazyColumn(Modifier.heightIn(max = 360.dp)) {
-            items(ui.voices, key = { it.index }) { voice ->
+        LazyColumn(Modifier.heightIn(max = 430.dp)) {
+            item {
+                Caps("Amp voice")
+                Spacer(Modifier.height(4.dp))
+            }
+            items(ui.voices, key = { "voice-${it.index}" }) { voice ->
                 val selected = voice.index == live.voiceIndex
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onPick(voice.index) }
+                        .clickable { onPickVoice(voice.index) }
                         .drawBehind {
                             if (selected) drawRect(Scx2.Amber, size = Size(2.dp.toPx(), size.height))
                         }
@@ -661,10 +677,38 @@ private fun VoiceDialog(
                     )
                 }
             }
+            item {
+                Spacer(Modifier.height(12.dp))
+                Hairline()
+                Spacer(Modifier.height(10.dp))
+                Caps("Speaker")
+                Spacer(Modifier.height(4.dp))
+            }
+            items(ui.cabinets, key = { "cabinet-${it.id}" }) { cabinet ->
+                val selected = cabinet.id == live.cabinet
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onPickCabinet(cabinet.id) }
+                        .drawBehind {
+                            if (selected) drawRect(Scx2.Amber, size = Size(2.dp.toPx(), size.height))
+                        }
+                        .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Mono("%02d".format(cabinet.id), color = Scx2.TextTertiary, size = 11)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        cabinet.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (selected) Scx2.Amber else Scx2.Text,
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            GhostButton("Cancel", onClick = onDismiss)
+            GhostButton("Done", onClick = onDismiss)
         }
     }
 }
@@ -932,6 +976,7 @@ private fun RawParamCell(
 private fun PresetsScreen(ui: AmpUi, vm: AmpViewModel, onOpenLive: () -> Unit) {
     var saveOpen by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<PresetUi?>(null) }
+    var rename by remember { mutableStateOf<PresetUi?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -991,7 +1036,14 @@ private fun PresetsScreen(ui: AmpUi, vm: AmpViewModel, onOpenLive: () -> Unit) {
                 detail = null
                 onOpenLive()
             },
+            onRename = {
+                rename = preset
+                detail = null
+            },
         ) { detail = null }
+    }
+    rename?.let { preset ->
+        RenameDialog(preset, vm) { rename = null }
     }
 }
 
@@ -1025,6 +1077,7 @@ private fun PresetDialog(
     preset: PresetUi,
     canLoad: Boolean,
     onLoad: () -> Unit,
+    onRename: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ScxDialog(onDismiss) {
@@ -1054,9 +1107,63 @@ private fun PresetDialog(
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            GhostButton("Rename…", onClick = onRename)
+            Spacer(Modifier.weight(1f))
             GhostButton("Close", onClick = onDismiss)
             Spacer(Modifier.width(8.dp))
             AmberButton("Load to Live", enabled = canLoad, onClick = onLoad)
+        }
+    }
+}
+
+@Composable
+private fun RenameDialog(preset: PresetUi, vm: AmpViewModel, onDismiss: () -> Unit) {
+    var name by remember(preset) { mutableStateOf(preset.name) }
+
+    ScxDialog(onDismiss) {
+        Caps(if (preset.bank == 1) "Rename amp preset" else "Rename FX preset")
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "bank %d · slot %02d".format(preset.bank, preset.index),
+            style = MaterialTheme.typography.titleMedium,
+            color = Scx2.TextSecondary,
+        )
+        Spacer(Modifier.height(14.dp))
+        Caps("Name")
+        BasicTextField(
+            value = name,
+            onValueChange = { if (it.length <= 32) name = it },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium.copy(color = Scx2.Text),
+            cursorBrush = SolidColor(Scx2.Amber),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Column {
+                    Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.CenterStart) {
+                        if (name.isEmpty()) {
+                            Text("Preset name", style = MaterialTheme.typography.bodyMedium, color = Scx2.TextTertiary)
+                        }
+                        inner()
+                    }
+                    Hairline()
+                }
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "The name is stored in the slot; the sound is not touched.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Scx2.TextTertiary,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            GhostButton("Cancel", onClick = onDismiss)
+            Spacer(Modifier.width(8.dp))
+            AmberButton("Rename", enabled = name.isNotBlank()) {
+                vm.renamePreset(preset.bank, preset.index, name)
+                onDismiss()
+            }
         }
     }
 }

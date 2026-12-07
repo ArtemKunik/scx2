@@ -25,6 +25,8 @@ import com.scx2.core.Voice
 import com.scx2.core.asHostFrame
 import com.scx2.core.bootBanner
 import com.scx2.core.bypass
+import com.scx2.core.cabinetName
+import com.scx2.core.cabinets
 import com.scx2.core.classifyNotice
 import com.scx2.core.directControlByte
 import com.scx2.core.dumpAdd
@@ -40,6 +42,7 @@ import com.scx2.core.executeModelChange
 import com.scx2.core.handshakeStep1
 import com.scx2.core.handshakeStep2
 import com.scx2.core.modelName
+import com.scx2.core.nameChange
 import com.scx2.core.newDump
 import com.scx2.core.presetRecall
 import com.scx2.core.requestDump
@@ -55,6 +58,8 @@ private const val SELECTOR_AMP = 0x0C
 private const val AMP_BLOCK = 5
 private const val NAME_BLOCK = 4
 private const val VOICE_OFFSET = 44
+private const val CABINET_OFFSET = 49
+private const val CABINET_PARAM = 0x11
 private const val KIND_STOMP = 6
 private const val KIND_REVERB = 9
 
@@ -127,6 +132,8 @@ data class LiveUi(
     val name: String,
     val voiceIndex: Int,
     val voiceName: String,
+    val cabinet: Int,
+    val cabinetName: String?,
     val knobs: Map<Int, Int>,
     val effects: List<EffectUi>,
     val cleanChannel: Boolean,
@@ -140,6 +147,8 @@ data class PresetUi(
 )
 
 data class VoiceUi(val index: Int, val name: String)
+
+data class CabinetUi(val id: Int, val name: String)
 
 data class StringTuneUi(
     val name: String,
@@ -170,6 +179,7 @@ data class AmpUi(
     val editor: EffectEditorUi? = null,
     val presets: List<PresetUi> = emptyList(),
     val voices: List<VoiceUi> = emptyList(),
+    val cabinets: List<CabinetUi> = emptyList(),
     val tuner: TunerUi = TunerUi(),
     val log: List<String> = emptyList(),
 )
@@ -251,7 +261,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        ui = ui.copy(voices = voices().map { VoiceUi(it.index.toInt(), it.name) })
+        ui = ui.copy(
+            voices = voices().map { VoiceUi(it.index.toInt(), it.name) },
+            cabinets = cabinets().map { CabinetUi(it.id.toInt(), it.name) },
+        )
         refreshDevice()
     }
 
@@ -430,6 +443,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val model = readU16(amp, 16)
         val voice = amp[VOICE_OFFSET].toInt() and 0xFF
         val voiceName = voiceModelName(voice, model)
+        val cabinet = amp[CABINET_OFFSET].toInt() and 0xFF
         val knobs = KNOBS.associate { it.index to (amp[32 + it.index].toInt() and 0xFF) }
         val effects = EFFECT_KINDS.map { (kind, label) ->
             val raw = liveRaw[kind]
@@ -452,6 +466,8 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
                 name = liveName,
                 voiceIndex = voice,
                 voiceName = voiceName,
+                cabinet = cabinet,
+                cabinetName = cabinetName(cabinet.toUByte()),
                 knobs = knobs,
                 effects = effects,
                 cleanChannel = model == 0x00EB,
@@ -650,6 +666,32 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun setCabinet(id: Int) {
+        val amp = liveRaw[AMP_BLOCK] ?: return
+        if (ui.live?.cleanChannel == true) {
+            setError("The Clean Channel is analogue: switch to a Channel 2 voice on the amp first.")
+            return
+        }
+        val cabinet = id.coerceIn(0, 0x0c)
+        if ((amp[CABINET_OFFSET].toInt() and 0xFF) == cabinet) return
+        amp[CABINET_OFFSET] = cabinet.toByte()
+        ignoreLiveUntil = SystemClock.elapsedRealtime() + 2000
+        val model = readU16(amp, 16)
+        val sent = usb.write(
+            directControlByte(
+                model = model.toUShort(),
+                index = CABINET_PARAM.toUByte(),
+                selector = SELECTOR_AMP.toUByte(),
+                value = cabinet.toUByte(),
+            ),
+        )
+        publishLive()
+        log(
+            "Speaker → ${cabinetName(cabinet.toUByte()) ?: "id $cabinet"}" +
+                if (sent) "" else " (dry run without an amp)",
+        )
+    }
+
     fun setBypass(kind: Int, bypassed: Boolean) {
         val raw = liveRaw[kind] ?: return
         if ((raw[16].toInt() and 0xFF) == 0 && (raw[17].toInt() and 0xFF) == 0) return
@@ -716,6 +758,40 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             "Loaded \"$name\" into the live buffer: $applied" +
                 if (sent) "" else " (dry run without an amp)",
         )
+    }
+
+    /**
+     * Rename a stored slot without touching its sound.
+     *
+     * The amp answers a name frame and stores the new name; the reply is also
+     * written into the local dump so the list updates even in demo mode.
+     */
+    fun renamePreset(bank: Int, index: Int, name: String) {
+        val trimmed = name.trim().take(32)
+        if (trimmed.isEmpty()) {
+            setError("Give the preset a name first.")
+            return
+        }
+        val raw = nameChange(bank.toUByte(), index.toUByte(), trimmed)
+        val sent = usb.write(asHostFrame(raw, HOST_CONTROL.toUByte()))
+        if (sent) usb.write(executeModelChange())
+        dump?.let {
+            dumpAdd(it, raw)
+            refreshFromDump(force = false)
+        }
+        ui = ui.copy(
+            error = null,
+            status = if (sent) {
+                "Slot $index renamed to \"$trimmed\"."
+            } else {
+                "Renamed \"$trimmed\" locally (dry run without an amp)."
+            },
+        )
+        log(
+            "Renamed bank $bank slot $index to \"$trimmed\"" +
+                if (sent) "" else " (dry run without an amp)",
+        )
+        if (sent) main.postDelayed({ requestDumpNow() }, 500)
     }
 
     fun store(bank: Int, index: Int, name: String) {
