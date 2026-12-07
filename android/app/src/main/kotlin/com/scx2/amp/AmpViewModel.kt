@@ -58,6 +58,9 @@ private const val VOICE_OFFSET = 44
 private const val KIND_STOMP = 6
 private const val KIND_REVERB = 9
 
+/** How long a tuner reading holds when a window comes back without a note. */
+private const val TUNER_HOLD_MS = 450L
+
 /** The five knobs that are also on the amp's front panel, plus Middle. */
 data class KnobSpec(val index: Int, val label: String)
 
@@ -199,6 +202,16 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     private var lastRefresh = 0L
     private var pendingDevice: UsbDevice? = null
     private var demo = false
+
+    // Tuner display state. A reading holds for TUNER_HOLD_MS when a window
+    // comes back without a note, and a different note needs two consecutive
+    // windows so two neighbouring notes do not flash back and forth.
+    private var tunerNoteAt = 0L
+    private var tunerCandidateNote: String? = null
+    private var tunerCandidateOctave = 0
+    private var tunerCandidateCount = 0
+    private val tunerStringAt = LongArray(6)
+    private val tunerStringCents = IntArray(6)
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -744,6 +757,11 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------------------------------------------------------------
 
     fun setTuner(on: Boolean) {
+        tunerNoteAt = 0L
+        tunerCandidateNote = null
+        tunerCandidateCount = 0
+        tunerStringAt.fill(0L)
+        tunerStringCents.fill(0)
         if (!on) {
             audioTuner.close()
             ui = ui.copy(tuner = TunerUi())
@@ -776,18 +794,58 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun applyTuner(analysis: PitchAnalysis?) {
         val current = ui.tuner
-        if (!current.on) return
-        val reading = analysis?.reading
-        val strings = analysis?.strings
-            ?.map { StringTuneUi(name = it.name, active = it.active, cents = it.cents.roundToInt()) }
-            ?: emptyList()
+        if (!current.on || analysis == null) return
+        val now = SystemClock.elapsedRealtime()
+        val strings = analysis.strings.mapIndexed { index, string ->
+            val cents = string.cents.roundToInt()
+            if (string.active) {
+                tunerStringAt[index] = now
+                tunerStringCents[index] = cents
+                StringTuneUi(name = string.name, active = true, cents = cents)
+            } else if (index < tunerStringAt.size && now - tunerStringAt[index] <= TUNER_HOLD_MS) {
+                // Hold the last value so a quiet window does not blink the chip.
+                StringTuneUi(name = string.name, active = true, cents = tunerStringCents[index])
+            } else {
+                StringTuneUi(name = string.name, active = false, cents = 0)
+            }
+        }
+
+        val reading = analysis.reading
         if (reading == null) {
+            val hold = current.note != "–" && now - tunerNoteAt <= TUNER_HOLD_MS
             ui = ui.copy(
-                tuner = current.copy(note = "–", cents = 0, level = 0f, strings = strings),
+                tuner = current.copy(
+                    note = if (hold) current.note else "–",
+                    octave = if (hold) current.octave else 0,
+                    cents = if (hold) current.cents else 0,
+                    // The window still has a level even when YIN found no
+                    // note, so the meter keeps moving while a chord decays.
+                    level = analysis.level,
+                    strings = strings,
+                ),
             )
             return
         }
+
         val sameNote = reading.note == current.note && reading.octave == current.octave
+        if (!sameNote && current.note != "–") {
+            if (tunerCandidateNote == reading.note && tunerCandidateOctave == reading.octave) {
+                tunerCandidateCount += 1
+            } else {
+                tunerCandidateNote = reading.note
+                tunerCandidateOctave = reading.octave
+                tunerCandidateCount = 1
+            }
+            if (tunerCandidateCount < 2) {
+                // Keep the note on screen for one more window; refresh the
+                // level and the string row so the tuner still feels live.
+                ui = ui.copy(tuner = current.copy(level = analysis.level, strings = strings))
+                return
+            }
+        }
+        tunerCandidateNote = null
+        tunerCandidateCount = 0
+        tunerNoteAt = now
         val cents = if (sameNote) {
             (current.cents * 0.4f + reading.cents * 0.6f).roundToInt()
         } else {
@@ -798,7 +856,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
                 note = reading.note,
                 octave = reading.octave,
                 cents = cents.coerceIn(-50, 50),
-                level = reading.level,
+                level = analysis.level,
                 strings = strings,
             ),
         )
