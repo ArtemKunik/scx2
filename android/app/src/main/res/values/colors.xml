@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Compose stage colour, repeated here for the window and system bars
+         that are painted before the first composition. Keep it in step with
+         Scx2.Stage in Theme.kt. -->
+    <color name="scx2_stage">#15151A</color>
+</resources>

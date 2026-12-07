@@ -16,20 +16,22 @@ import androidx.compose.ui.unit.sp
 import com.scx2.amp.R
 
 /**
- * The desktop editor's palette (docs/design.md), unchanged.
+ * The desktop editor's palette, lifted to graphite for the phone.
  *
- * The stage is black, panels sit on it as raised graphite, one amber action,
- * red for errors only. Nothing is a Material surface: no elevation, no pills.
+ * The hierarchy is the same — stage, rails, raised panels, one amber action,
+ * red for errors — but the near-black desktop stage is too heavy on a small
+ * screen in daylight, so the mobile ramp starts at graphite and the hairlines
+ * and secondary text are brighter to keep the same contrast.
  */
 object Scx2 {
-    val Stage = Color(0xFF030304)
-    val Rail = Color(0xFF070709)
-    val Raised = Color(0xFF0F0F12)
-    val Hairline = Color(0xFF1F1F24)
-    val HairlineSoft = Color(0xFF151519)
+    val Stage = Color(0xFF15151A)
+    val Rail = Color(0xFF1C1C22)
+    val Raised = Color(0xFF232329)
+    val Hairline = Color(0xFF34343D)
+    val HairlineSoft = Color(0xFF2A2A31)
     val Text = Color(0xFFF6F3EC)
-    val TextSecondary = Color(0xFFA4A098)
-    val TextTertiary = Color(0xFF6A665F)
+    val TextSecondary = Color(0xFFB4B0A7)
+    val TextTertiary = Color(0xFF827D74)
     val Amber = Color(0xFFFFB347)
     val Red = Color(0xFFFF6B5E)
     /** The desktop tuner's in-tune green, the one exception to amber. */
