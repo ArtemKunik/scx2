@@ -18,8 +18,8 @@ android {
         applicationId = "com.scx2.amp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.1.7"
+        versionCode = 9
+        versionName = "0.1.8"
         ndk {
             // The build script compiles whichever of these targets are
             // installed. arm64 is every modern phone; x86_64 runs the emulator.
