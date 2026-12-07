@@ -590,10 +590,14 @@ pub struct StringPitch {
 pub struct PitchAnalysis {
     pub reading: Option<PitchReading>,
     pub strings: Vec<StringPitch>,
+    /// RMS of the window. Present even when no note was found, so the level
+    /// meter keeps moving instead of falling to zero between notes.
+    pub level: f32,
 }
 
 impl From<pitch::Analysis> for PitchAnalysis {
     fn from(analysis: pitch::Analysis) -> Self {
+        let level = analysis.reading.level;
         let reading = analysis.reading.frequency.and_then(|frequency| {
             pitch::note_for(frequency).map(|note| PitchReading {
                 note: note.name.to_string(),
@@ -613,7 +617,11 @@ impl From<pitch::Analysis> for PitchAnalysis {
                 level: string.level,
             })
             .collect();
-        PitchAnalysis { reading, strings }
+        PitchAnalysis {
+            reading,
+            strings,
+            level,
+        }
     }
 }
 
@@ -892,5 +900,19 @@ mod tests {
             preset_recall(handle(Preset::new(protocol::BANK_AMP, 7)), protocol::BANK_AMP, 8)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_window_without_a_note_still_reports_its_level() {
+        let analysis = pitch::Analysis {
+            reading: pitch::Reading {
+                frequency: None,
+                level: 0.25,
+            },
+            strings: [pitch::StringReading::default(); 6],
+        };
+        let view = PitchAnalysis::from(analysis);
+        assert!(view.reading.is_none(), "silence has no note");
+        assert!((view.level - 0.25).abs() < f32::EPSILON, "the meter keeps its level");
     }
 }
