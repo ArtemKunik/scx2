@@ -851,6 +851,21 @@ mod tests {
             );
             assert_eq!(copied.raw[4], 0, "retargeted to live slot 0");
         }
+
+        // Applying the recall to a live preset is what the phone does.
+        let mut live = Preset::new(protocol::BANK_LIVE, 0);
+        for copied in &recall.blocks {
+            let bytes: [u8; REPORT_SIZE] = copied.raw.clone().try_into().expect("a full block");
+            live.add(Message::from_bytes(bytes).expect("a valid block"));
+        }
+        assert_eq!(
+            live.block(Kind::Mod).and_then(|block| block.model()),
+            Some(0x0010)
+        );
+        assert_eq!(
+            live.block(Kind::Reverb).and_then(|block| block.model()),
+            Some(0x000b)
+        );
     }
 
     #[test]
