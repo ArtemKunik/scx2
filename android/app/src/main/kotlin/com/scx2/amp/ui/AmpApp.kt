@@ -1461,6 +1461,7 @@ private fun ConnectScreen(ui: AmpUi, vm: AmpViewModel) {
             Spacer(Modifier.height(10.dp))
             KeyValue("Device", ui.deviceLabel ?: "not found")
             KeyValue("Firmware", ui.banner ?: "reported during handshake")
+            KeyValue("Version", com.scx2.amp.BuildConfig.VERSION_NAME)
             KeyValue("Status", ui.status)
             Spacer(Modifier.height(12.dp))
             Text(
