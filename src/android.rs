@@ -252,6 +252,50 @@ pub fn dump_live(dump: Arc<DumpHandle>) -> Option<PresetView> {
         .map(PresetView::from_preset)
 }
 
+/// What recalling a stored preset into the live buffer writes.
+///
+/// The phone has no host recall message, so a preset switch copies the slot's
+/// blocks into the live buffer (retargeted to bank 0) and sends them, exactly
+/// as the desktop editor's `load_preset` does. Only the blocks the slot
+/// actually carries are copied: an amp slot reports its amp and stomp blocks
+/// but keeps its mod, delay and reverb to itself, and those must not be cleared.
+#[derive(uniffi::Record)]
+pub struct RecallView {
+    pub name: String,
+    pub blocks: Vec<BlockView>,
+    /// True when the slot reported no mod/delay/reverb, so the live effects stay.
+    pub keeps_effects: bool,
+}
+
+/// The blocks a preset switch copies into the live buffer, if the slot has any.
+#[uniffi::export]
+pub fn preset_recall(dump: Arc<DumpHandle>, bank: u8, index: u8) -> Option<RecallView> {
+    let dump = dump.inner.lock().expect("dump mutex");
+    let preset = dump.get(bank, index)?;
+    let mut blocks = Vec::new();
+    for kind in [Kind::Amp, Kind::Stomp, Kind::Mod, Kind::Delay, Kind::Reverb] {
+        let Some(message) = preset.block(kind) else {
+            continue;
+        };
+        let bytes = protocol::retarget(message.as_bytes(), protocol::BANK_LIVE, 0);
+        let Some(copied) = Message::from_bytes(bytes) else {
+            continue;
+        };
+        blocks.push(BlockView::from_message(kind.code(), &copied));
+    }
+    if blocks.is_empty() {
+        return None;
+    }
+    let keeps_effects = preset.block(Kind::Mod).is_none()
+        && preset.block(Kind::Delay).is_none()
+        && preset.block(Kind::Reverb).is_none();
+    Some(RecallView {
+        name: preset.name.clone(),
+        blocks,
+        keeps_effects,
+    })
+}
+
 /// Serialize the dump to the JSON backup format.
 #[uniffi::export]
 pub fn dump_to_json(dump: Arc<DumpHandle>) -> String {
@@ -763,5 +807,75 @@ mod tests {
             assert_eq!(models[0].id, 0);
             assert_eq!(models[0].name, "None");
         }
+    }
+
+    fn block(kind: Kind, bank: u8, index: u8, model: u16) -> Message {
+        let mut raw = [0u8; REPORT_SIZE];
+        raw[0] = protocol::FRAME_MARKER;
+        raw[1] = protocol::AMP_TO_HOST;
+        raw[2] = kind.code();
+        raw[3] = bank;
+        raw[4] = index;
+        raw[6] = 1;
+        raw[16] = (model & 0xFF) as u8;
+        raw[17] = (model >> 8) as u8;
+        raw[18] = 1;
+        Message::from_bytes(raw).expect("a valid block")
+    }
+
+    fn handle(preset: Preset) -> Arc<DumpHandle> {
+        let mut dump = Dump::new();
+        dump.insert(preset);
+        Arc::new(DumpHandle {
+            inner: Mutex::new(dump),
+        })
+    }
+
+    #[test]
+    fn recalling_an_fx_preset_copies_the_effects_to_the_live_buffer() {
+        let mut preset = Preset::new(protocol::BANK_FX, 3);
+        preset.name = "Wash".into();
+        preset.add(block(Kind::Mod, protocol::BANK_FX, 3, 0x0010));
+        preset.add(block(Kind::Reverb, protocol::BANK_FX, 3, 0x000b));
+
+        let recall = preset_recall(handle(preset), protocol::BANK_FX, 3).expect("a recall");
+
+        assert_eq!(recall.name, "Wash");
+        assert!(!recall.keeps_effects, "an FX slot reports its effects");
+        assert_eq!(recall.blocks.len(), 2);
+        for copied in &recall.blocks {
+            assert_eq!(
+                copied.raw[3],
+                protocol::BANK_LIVE,
+                "retargeted to the live bank"
+            );
+            assert_eq!(copied.raw[4], 0, "retargeted to live slot 0");
+        }
+    }
+
+    #[test]
+    fn recalling_an_amp_preset_leaves_the_effects_alone() {
+        let mut preset = Preset::new(protocol::BANK_AMP, 2);
+        preset.name = "Crunch".into();
+        preset.add(block(Kind::Amp, protocol::BANK_AMP, 2, 0x0001));
+        preset.add(block(Kind::Stomp, protocol::BANK_AMP, 2, 0x003c));
+
+        let recall = preset_recall(handle(preset), protocol::BANK_AMP, 2).expect("a recall");
+
+        assert!(
+            recall.keeps_effects,
+            "an amp slot keeps its effects to itself"
+        );
+        assert_eq!(recall.blocks.len(), 2);
+    }
+
+    #[test]
+    fn recalling_an_empty_slot_has_nothing_to_write() {
+        let empty = Preset::new(protocol::BANK_AMP, 7);
+        assert!(preset_recall(handle(empty), protocol::BANK_AMP, 7).is_none());
+        assert!(
+            preset_recall(handle(Preset::new(protocol::BANK_AMP, 7)), protocol::BANK_AMP, 8)
+                .is_none()
+        );
     }
 }

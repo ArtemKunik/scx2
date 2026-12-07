@@ -96,7 +96,7 @@ fun AmpApp(vm: AmpViewModel) {
         Box(Modifier.weight(1f)) {
             when (tab) {
                 0 -> LiveScreen(ui, vm)
-                1 -> PresetsScreen(ui, vm)
+                1 -> PresetsScreen(ui, vm) { tab = 0 }
                 2 -> TunerScreen(ui, vm)
                 else -> ConnectScreen(ui, vm)
             }
@@ -929,7 +929,7 @@ private fun RawParamCell(
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun PresetsScreen(ui: AmpUi, vm: AmpViewModel) {
+private fun PresetsScreen(ui: AmpUi, vm: AmpViewModel, onOpenLive: () -> Unit) {
     var saveOpen by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<PresetUi?>(null) }
 
@@ -982,7 +982,17 @@ private fun PresetsScreen(ui: AmpUi, vm: AmpViewModel) {
     }
 
     if (saveOpen) SaveDialog(ui, vm) { saveOpen = false }
-    detail?.let { PresetDialog(it) { detail = null } }
+    detail?.let { preset ->
+        PresetDialog(
+            preset = preset,
+            canLoad = ui.live != null,
+            onLoad = {
+                vm.loadPreset(preset.bank, preset.index)
+                detail = null
+                onOpenLive()
+            },
+        ) { detail = null }
+    }
 }
 
 @Composable
@@ -1011,7 +1021,12 @@ private fun PresetRow(preset: PresetUi, selected: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun PresetDialog(preset: PresetUi, onDismiss: () -> Unit) {
+private fun PresetDialog(
+    preset: PresetUi,
+    canLoad: Boolean,
+    onLoad: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     ScxDialog(onDismiss) {
         Caps(if (preset.bank == 1) "Amp preset" else "FX preset")
         Spacer(Modifier.height(6.dp))
@@ -1024,13 +1039,24 @@ private fun PresetDialog(preset: PresetUi, onDismiss: () -> Unit) {
         )
         Spacer(Modifier.height(14.dp))
         Text(
-            "The slot stores only the blocks its bank owns. Recall is still the amp's " +
-                "front-panel knob; this view never writes.",
+            "Load copies this slot into the amp's live buffer, exactly like the desktop " +
+                "editor. The stored slot is not changed; the Live tab then lets you edit the " +
+                "knobs and effects before saving back.",
             style = MaterialTheme.typography.bodySmall,
         )
+        if (!canLoad) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Connect the amp, or open the demo backup, before loading a preset.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Scx2.TextTertiary,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             GhostButton("Close", onClick = onDismiss)
+            Spacer(Modifier.width(8.dp))
+            AmberButton("Load to Live", enabled = canLoad, onClick = onLoad)
         }
     }
 }
