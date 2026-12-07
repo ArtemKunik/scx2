@@ -20,6 +20,10 @@ FUSE preset files) stays in the Rust core and is shared with the desktop
   bytes when a model has no labels.
 * Parameter and bypass writes use the same block frame plus execute frame as
   the desktop editor. Reverb bypass still uses FUSE's verified fast frame.
+* Preset recall from the Presets tab: **Load to Live** copies the slot's blocks
+  into the live buffer (retargeted to bank 0) exactly like the desktop editor,
+  then the Live tab edits them. An amp slot's mod/delay/reverb stay as they are
+  because the amp does not report them in a dump.
 * Save the live buffer to an amp or FX bank slot.
 * Polyphonic tuner fed by the amp's USB audio output (the phone microphone is
   the fallback), with the same Rust tracker the desktop editor uses: the big

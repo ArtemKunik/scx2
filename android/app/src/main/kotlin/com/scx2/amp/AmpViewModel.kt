@@ -41,6 +41,7 @@ import com.scx2.core.handshakeStep1
 import com.scx2.core.handshakeStep2
 import com.scx2.core.modelName
 import com.scx2.core.newDump
+import com.scx2.core.presetRecall
 import com.scx2.core.requestDump
 import com.scx2.core.savePreset
 import com.scx2.core.voiceIndex
@@ -651,6 +652,57 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             sendEffectBlock(kind)
         }
         publishLive()
+    }
+
+    /**
+     * Switch the amp to a preset by copying its blocks into the live buffer.
+     *
+     * The SCX2 has no host recall, so a preset switch sends the slot's blocks
+     * retargeted to bank 0, exactly like the desktop editor's `load_preset`.
+     * Only the blocks the slot reports are copied: an amp slot keeps its mod,
+     * delay and reverb to itself, so those stay as they are on the amp.
+     */
+    fun loadPreset(bank: Int, index: Int) {
+        val current = dump ?: return
+        if (liveRaw[AMP_BLOCK] == null) {
+            setError("There is no live buffer to load into. Connect the amp or open the demo backup.")
+            return
+        }
+        val recall = runCatching {
+            presetRecall(current, bank.toUByte(), index.toUByte())
+        }.getOrNull()
+        if (recall == null || recall.blocks.isEmpty()) {
+            setError("That slot has nothing to copy into the live buffer.")
+            return
+        }
+        val name = recall.name.ifBlank { "Live buffer" }
+        for (block in recall.blocks) {
+            liveRaw[block.kind.toInt()] = block.raw.copyOf(AmpUsb.REPORT_SIZE)
+        }
+        liveName = name
+        holdLiveEdits(3000)
+        var sent = false
+        for (block in recall.blocks) {
+            val raw = liveRaw[block.kind.toInt()] ?: continue
+            val written = usb.write(asHostFrame(raw, HOST_CONTROL.toUByte()))
+            if (written) usb.write(executeModelChange())
+            sent = sent || written
+        }
+        publishLive()
+        val applied = recall.blocks.joinToString(", ") { it.kindLabel }
+        val keptEffects = if (recall.keepsEffects) {
+            " (the amp does not report the slot's effects)"
+        } else {
+            ""
+        }
+        ui = ui.copy(
+            error = null,
+            status = "Loaded “$name” into the live buffer: $applied$keptEffects",
+        )
+        log(
+            "Loaded \"$name\" into the live buffer: $applied" +
+                if (sent) "" else " (dry run without an amp)",
+        )
     }
 
     fun store(bank: Int, index: Int, name: String) {
