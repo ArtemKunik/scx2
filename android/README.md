@@ -68,6 +68,22 @@ task is skipped when nothing under `src/`, `Cargo.toml`, `Cargo.lock` or
 `local.properties` needs `sdk.dir=...` (or set `ANDROID_HOME`); it is ignored by
 git.
 
+## Releases
+
+[`azure-pipelines-android.yml`](../azure-pipelines-android.yml) builds the debug
+APK on every push to `main` that touches the app or Rust core (and can be queued
+by hand). It publishes two blobs, which the SmartPositionAssistant download page
+(`scx2-android` in `Capp/capp.client/src/config/appBuilds.js`) reads:
+
+<https://sptrainerbins.blob.core.windows.net/apk/SCX2.apk>
+<https://sptrainerbins.blob.core.windows.net/apk/scx2-version.json>
+
+`versionCode` is `1000 + Azure build id`, so each release installs over the
+previous one. APKs are signed with the committed
+`android/keystore/scx2-debug.keystore` (`alias scx2debug`, store/key password
+`android`) instead of the per-agent Android debug key, which would change the
+signature every run.
+
 ## Run
 
 ```console

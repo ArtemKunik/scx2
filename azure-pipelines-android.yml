@@ -39,6 +39,12 @@ variables:
   APK_VERSION_BLOB_NAME: "scx2-version.json"
   ANDROID_ARTIFACT_NAME: "scx2-android-apk"
   ANDROID_NDK_VERSION: "27.0.12077973"
+  # Keep toolchain caches under the pipeline workspace. Agent.HomeDirectory is
+  # not the user home on Microsoft-hosted images (it resolves under
+  # /home/runner/actions-runner/...), so caching "$(Agent.HomeDirectory)/.gradle"
+  # made the post-job tar fail with a missing path.
+  CARGO_HOME: $(Pipeline.Workspace)/.cargo
+  GRADLE_USER_HOME: $(Pipeline.Workspace)/.gradle
 
 stages:
   # ──────────────── Build ────────────────
@@ -70,6 +76,7 @@ stages:
               echo "##vso[task.prependpath]$HOME/.cargo/bin"
               rustup target add aarch64-linux-android x86_64-linux-android
               cargo install cargo-ndk --locked
+              echo "##vso[task.prependpath]$(CARGO_HOME)/bin"
             displayName: Install Rust Android toolchain
 
           # The hosted image ships an Android SDK but not necessarily the NDK
@@ -100,7 +107,7 @@ stages:
               key: 'cargo-registry | "$(Agent.OS)" | Cargo.lock'
               restoreKeys: |
                 cargo-registry | "$(Agent.OS)"
-              path: $(Agent.HomeDirectory)/.cargo/registry
+              path: $(CARGO_HOME)/registry
 
           - task: Cache@2
             displayName: "Cache: gradle"
@@ -109,7 +116,7 @@ stages:
               key: 'gradle | "$(Agent.OS)" | android/gradle/wrapper/gradle-wrapper.properties | android/app/build.gradle.kts'
               restoreKeys: |
                 gradle | "$(Agent.OS)"
-              path: $(Agent.HomeDirectory)/.gradle
+              path: $(GRADLE_USER_HOME)
 
           # Gradle's preBuild task runs android/build-rust.sh, which cross-builds
           # the Rust core with cargo-ndk and regenerates the UniFFI binding.
