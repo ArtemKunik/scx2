@@ -4,4 +4,5 @@
          that are painted before the first composition. Keep it in step with
          Scx2.Stage in Theme.kt. -->
     <color name="scx2_stage">#1F1F26</color>
+    <color name="scx2_icon_background">#1F1F26</color>
 </resources>
