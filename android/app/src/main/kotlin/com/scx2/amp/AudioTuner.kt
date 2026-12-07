@@ -125,7 +125,11 @@ class AudioTuner(
             } catch (_: Throwable) {
                 null
             }
-            onAnalysis(analysis)
+            // `push` returns null when this block did not complete a new
+            // analysis window (the hop is longer than one block). Forwarding
+            // that null would clear the note every other block, which is the
+            // tuner blinking; only a real reading updates the display.
+            if (analysis != null) onAnalysis(analysis)
         }
     }
 
