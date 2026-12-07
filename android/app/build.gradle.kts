@@ -52,6 +52,20 @@ android {
         }
     }
 
+    // A committed debug keystore keeps the APK signature stable across local
+    // builds and CI agents. Without it every hosted pipeline run generates a
+    // fresh ~/.android/debug.keystore, and Android refuses to install a new
+    // build over an existing one (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+    // Debug keys are public by definition; this one carries no release trust.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../keystore/scx2-debug.keystore")
+            storePassword = "android"
+            keyAlias = "scx2debug"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
