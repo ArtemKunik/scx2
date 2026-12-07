@@ -112,6 +112,25 @@ pub fn voice_model_id(index: u8) -> u16 {
     models::voice_model_id(index)
 }
 
+/// One cabinet/speaker model FUSE can put behind a voice.
+#[derive(uniffi::Record)]
+pub struct Cabinet {
+    pub id: u8,
+    pub name: String,
+}
+
+/// Every cabinet model the amp block can select.
+#[uniffi::export]
+pub fn cabinets() -> Vec<Cabinet> {
+    models::CABINET_MODELS
+        .iter()
+        .map(|(id, name)| Cabinet {
+            id: *id,
+            name: (*name).to_string(),
+        })
+        .collect()
+}
+
 /// The voice index that selects a DSP model id, if this amp knows it.
 #[uniffi::export]
 pub fn voice_index(model: u16) -> Option<u8> {
@@ -914,5 +933,14 @@ mod tests {
         let view = PitchAnalysis::from(analysis);
         assert!(view.reading.is_none(), "silence has no note");
         assert!((view.level - 0.25).abs() < f32::EPSILON, "the meter keeps its level");
+    }
+
+    #[test]
+    fn the_speaker_table_covers_the_amp_block() {
+        let all = cabinets();
+        assert_eq!(all.len(), 13);
+        assert_eq!(all[0].id, 0);
+        assert_eq!(all[0].name, "Off (direct)");
+        assert_eq!(all.last().map(|cabinet| cabinet.id), Some(12));
     }
 }
