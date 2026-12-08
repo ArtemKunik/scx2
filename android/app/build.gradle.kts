@@ -119,5 +119,7 @@ dependencies {
     // UniFFI's Kotlin binding uses JNA for the direct FFI mapping.
     implementation("net.java.dev.jna:jna:5.14.0@aar")
 
+    testImplementation("junit:junit:4.13.2")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

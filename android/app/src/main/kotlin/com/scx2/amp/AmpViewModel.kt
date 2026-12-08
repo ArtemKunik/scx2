@@ -66,6 +66,13 @@ private const val KIND_REVERB = 9
 /** How long a tuner reading holds when a window comes back without a note. */
 private const val TUNER_HOLD_MS = 450L
 
+/**
+ * How long a locally changed live-buffer byte outranks the amp's copy while
+ * waiting for the amp to echo it back. Matches the desktop editor's
+ * `PENDING_TTL`; a report can arrive before the amp has picked up a write.
+ */
+private const val LIVE_PENDING_TTL_MS = 5_000L
+
 /** The five knobs that are also on the amp's front panel, plus Middle. */
 data class KnobSpec(val index: Int, val label: String)
 
@@ -207,8 +214,19 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     private val liveRaw = mutableMapOf<Int, ByteArray>()
     private val effectModelsByKind = mutableMapOf<Int, List<EffectModelUi>>()
     private var liveName = "Live buffer"
-    @Volatile
-    private var ignoreLiveUntil = 0L
+
+    /** One byte the app wrote and the amp has not echoed yet. */
+    private data class PendingLive(val value: Int, val at: Long)
+
+    /**
+     * Live-buffer bytes the app changed locally, keyed by (block kind, offset).
+     *
+     * The amp re-streams its live buffer after a write, and an echo can carry
+     * the older value. Keeping these bytes authoritative until the amp reports
+     * the same value (or [LIVE_PENDING_TTL_MS] runs out) stops the next report
+     * from pulling a knob or effect setting back to what the amp had before.
+     */
+    private val pendingLive = mutableMapOf<Pair<Int, Int>, PendingLive>()
     private var lastRefresh = 0L
     private var pendingDevice: UsbDevice? = null
     private var demo = false
@@ -316,6 +334,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         liveRaw.clear()
+        pendingLive.clear()
         liveName = "Live buffer"
         Thread({
             val first = usb.write(handshakeStep1())
@@ -348,6 +367,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         usb.close()
         dump = null
         liveRaw.clear()
+        pendingLive.clear()
         demo = false
         ui = ui.copy(
             link = Link.Disconnected,
@@ -380,7 +400,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             status = "Demo backup loaded. Edits are local only.",
             error = null,
         )
-        refreshFromDump(force = true)
+        refreshFromDump()
     }
 
     // ---------------------------------------------------------------------
@@ -404,16 +424,13 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastRefresh >= 150) {
             lastRefresh = now
-            main.post { refreshFromDump(force = false) }
+            main.post { refreshFromDump() }
         }
     }
 
-    private fun refreshFromDump(force: Boolean) {
+    private fun refreshFromDump() {
         val current = dump ?: return
-        val now = SystemClock.elapsedRealtime()
-        if (force || now >= ignoreLiveUntil) {
-            dumpLive(current)?.let { applyLive(it) }
-        }
+        dumpLive(current)?.let { applyLive(it) }
         val presets = dumpPresets(current)
             .sortedWith(compareBy({ it.bank.toInt() }, { it.index.toInt() }))
             .map {
@@ -431,10 +448,49 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applyLive(live: PresetView) {
-        liveRaw.clear()
+        val now = SystemClock.elapsedRealtime()
+        // A write the amp has had long enough to accept is no longer protected:
+        // if its copy still differs, the amp's value is the truth again.
+        pendingLive.entries.removeAll { now - it.value.at >= LIVE_PENDING_TTL_MS }
+
+        val active = pendingLive.mapValues { it.value.value }
+        val confirmed = mutableListOf<Pair<Int, Int>>()
         liveName = live.name.ifBlank { "Live buffer" }
+        liveRaw.clear()
         for (block in live.blocks) {
-            liveRaw[block.kind.toInt()] = block.raw.copyOf(AmpUsb.REPORT_SIZE)
+            val kind = block.kind.toInt()
+            // Overlay every byte this app wrote but the amp has not echoed back
+            // (or has echoed with an older value). Without this the periodic
+            // live reports revert a knob or effect setting mid-edit.
+            val (raw, done) = mergePendingBytes(
+                kind = kind,
+                incoming = block.raw,
+                pending = active,
+            )
+            confirmed += done
+            liveRaw[kind] = raw.copyOf(AmpUsb.REPORT_SIZE)
+        }
+        // Anything the amp now reports byte-for-byte is confirmed; stop
+        // protecting it so the next front-panel move is followed again.
+        confirmed.forEach { pendingLive.remove(it) }
+    }
+
+    /** Keep one byte the app just wrote from being pulled back by the amp. */
+    private fun rememberLiveEdit(kind: Int, offset: Int, value: Int) {
+        pendingLive[kind to offset] = PendingLive(
+            value = value and 0xFF,
+            at = SystemClock.elapsedRealtime(),
+        )
+    }
+
+    /**
+     * Protect the payload of a block the app just wrote as a whole. Offsets
+     * below the model id are the report header and are the amp's to rewrite.
+     */
+    private fun rememberLiveBlock(kind: Int) {
+        val raw = liveRaw[kind] ?: return
+        for (offset in 16 until raw.size) {
+            rememberLiveEdit(kind, offset, raw[offset].toInt())
         }
     }
 
@@ -500,7 +556,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val offset = 32 + index
         if ((raw[offset].toInt() and 0xFF) == clamped) return
         raw[offset] = clamped.toByte()
-        holdLiveEdits(2500)
+        rememberLiveEdit(editor.kind, offset, clamped)
         sendEffectBlock(editor.kind)
         publishLive()
     }
@@ -519,7 +575,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         liveRaw[editor.kind] = next.copyOf(AmpUsb.REPORT_SIZE)
-        holdLiveEdits(3000)
+        rememberLiveBlock(editor.kind)
         sendEffectBlock(editor.kind)
         publishLive()
         val name = effectModelName(editor.kind, model) ?: "empty"
@@ -534,7 +590,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val next = effectBlock(editor.kind.toUByte(), editor.model.toUShort(), raw)
         if (next.isEmpty()) return
         liveRaw[editor.kind] = next.copyOf(AmpUsb.REPORT_SIZE)
-        holdLiveEdits(3000)
+        rememberLiveBlock(editor.kind)
         sendEffectBlock(editor.kind)
         publishLive()
         log("Reset ${editor.label.lowercase()} parameters to defaults")
@@ -590,13 +646,13 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun sendEffectBlock(kind: Int): Boolean {
         val raw = liveRaw[kind] ?: return false
+        // A block write makes the amp re-stream its state. Hold the amp block
+        // too, so an older parameter echo cannot pull the front-panel knobs
+        // back while the effect is being edited.
+        rememberLiveBlock(AMP_BLOCK)
         val sent = usb.write(asHostFrame(raw, HOST_CONTROL.toUByte()))
         if (sent) usb.write(executeModelChange())
         return sent
-    }
-
-    private fun holdLiveEdits(millis: Long) {
-        ignoreLiveUntil = SystemClock.elapsedRealtime() + millis
     }
 
     private fun voiceModelName(index: Int, model: Int): String {
@@ -630,7 +686,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         }
         val clamped = value.coerceIn(0, 255)
         amp[32 + index] = clamped.toByte()
-        ignoreLiveUntil = SystemClock.elapsedRealtime() + 2500
+        rememberLiveEdit(AMP_BLOCK, 32 + index, clamped)
         val model = readU16(amp, 16)
         val sent = usb.write(
             directControlByte(
@@ -656,7 +712,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         amp[VOICE_OFFSET + 2] = index.toByte()
         amp[16] = (model and 0xFF).toByte()
         amp[17] = ((model shr 8) and 0xFF).toByte()
-        ignoreLiveUntil = SystemClock.elapsedRealtime() + 3000
+        for (offset in 16..17) rememberLiveEdit(AMP_BLOCK, offset, amp[offset].toInt())
+        for (offset in VOICE_OFFSET..VOICE_OFFSET + 2) {
+            rememberLiveEdit(AMP_BLOCK, offset, amp[offset].toInt())
+        }
         val sent = usb.write(asHostFrame(amp, HOST_CONTROL.toUByte()))
         usb.write(executeModelChange())
         publishLive()
@@ -675,7 +734,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val cabinet = id.coerceIn(0, 0x0c)
         if ((amp[CABINET_OFFSET].toInt() and 0xFF) == cabinet) return
         amp[CABINET_OFFSET] = cabinet.toByte()
-        ignoreLiveUntil = SystemClock.elapsedRealtime() + 2000
+        rememberLiveEdit(AMP_BLOCK, CABINET_OFFSET, cabinet)
         val model = readU16(amp, 16)
         val sent = usb.write(
             directControlByte(
@@ -696,7 +755,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val raw = liveRaw[kind] ?: return
         if ((raw[16].toInt() and 0xFF) == 0 && (raw[17].toInt() and 0xFF) == 0) return
         raw[22] = if (bypassed) 1 else 0
-        holdLiveEdits(2000)
+        rememberLiveEdit(kind, 22, raw[22].toInt())
         if (kind == KIND_REVERB) {
             // FUSE's fast frame is verified for the reverb family only.
             val slot = raw[18].toInt() and 0xFF
@@ -733,9 +792,9 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val name = recall.name.ifBlank { "Live buffer" }
         for (block in recall.blocks) {
             liveRaw[block.kind.toInt()] = block.raw.copyOf(AmpUsb.REPORT_SIZE)
+            rememberLiveBlock(block.kind.toInt())
         }
         liveName = name
-        holdLiveEdits(3000)
         var sent = false
         for (block in recall.blocks) {
             val raw = liveRaw[block.kind.toInt()] ?: continue
@@ -777,7 +836,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         if (sent) usb.write(executeModelChange())
         dump?.let {
             dumpAdd(it, raw)
-            refreshFromDump(force = false)
+            refreshFromDump()
         }
         ui = ui.copy(
             error = null,
@@ -823,7 +882,6 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         dump = newDump()
-        ignoreLiveUntil = 0
         ui = ui.copy(status = "Reading the amp's preset memory…")
         usb.write(requestDump())
     }
@@ -965,6 +1023,33 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         fun knobTenths(value: Int): String = "%.1f".format(value / 25.5f)
     }
+}
+
+/**
+ * Fold locally written bytes over one live block report.
+ *
+ * A pending byte wins while the amp reports anything else, because the report
+ * may be an echo of the pre-write buffer. A byte the amp already reports
+ * identically is confirmed and returned so the caller can stop protecting it.
+ *
+ * Pure so the merge can be tested without USB or the Android clock.
+ */
+internal fun mergePendingBytes(
+    kind: Int,
+    incoming: ByteArray,
+    pending: Map<Pair<Int, Int>, Int>,
+): Pair<ByteArray, List<Pair<Int, Int>>> {
+    val raw = incoming.copyOf()
+    val confirmed = mutableListOf<Pair<Int, Int>>()
+    pending.forEach { (key, value) ->
+        if (key.first != kind || key.second !in raw.indices) return@forEach
+        if ((raw[key.second].toInt() and 0xFF) == (value and 0xFF)) {
+            confirmed += key
+        } else {
+            raw[key.second] = value.toByte()
+        }
+    }
+    return raw to confirmed
 }
 
 private inline fun <reified T : android.os.Parcelable> Intent.parcelableExtra(name: String): T? =
