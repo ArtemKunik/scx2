@@ -62,10 +62,17 @@ Rust core. The phone can read and dump the amp, edit the front panel and all
 four effect slots, save the live buffer to an amp or FX slot, recall presets
 into the live buffer, and tune from the amp's USB audio input.
 
+| Live | Presets | Tuner |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/android-live.png" width="220" alt="The live front panel on the phone"> | <img src="docs/screenshots/android-presets.png" width="220" alt="The stored preset list on the phone"> | <img src="docs/screenshots/android-tuner.png" width="220" alt="The tuner on the phone"> |
+
+The phone in demo mode: the live front panel with the Clean Channel warning,
+the 34 stored presets, and the tuner waiting for the amp's USB audio.
+
 The UI follows the desktop design language: the black stage, graphite panels,
 hairline geometry, IBM Plex type and one amber action per screen. Without an amp,
-**Open demo backup** on the Connect tab opens the bundled capture so every
-screen can be explored on an emulator.
+**Demo backup** on the Connect tab opens the bundled capture so every screen can
+be explored on an emulator.
 
 ## Download
 
