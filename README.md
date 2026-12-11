@@ -5,13 +5,15 @@ An open-source preset editor and librarian for the **Fender Super Champ X2**.
 Fender FUSE is gone, and the amp has no software of its own. scx2 talks to the
 amplifier directly over USB: it reads the presets stored in the amp, shows them
 on a screen that mirrors the front panel, and writes edits back. No Silverlight,
-no 2013 runtime.
+no 2013 runtime. The same Rust core also runs the amp from an Android phone over
+USB-C OTG.
 
 ![The scx2 editor: one amp on a black stage](docs/screenshots/editor.png)
 
-The 0.3 interface is deliberately quiet — a black stage, hairline geometry, type
-where other apps put chrome, and exactly one amber action. The rules behind it
-are in [docs/design.md](docs/design.md).
+The interface is deliberately quiet — a black stage, hairline geometry, type
+where other apps put chrome, and exactly one amber action. The phone app carries
+the same stage and type; the rules behind both are in
+[docs/design.md](docs/design.md).
 
 > **Status: read and write verified on hardware** (Super Champ X2, firmware
 > `May 30 2013`). Dumping, polling, live parameter writes, effect editing,
@@ -36,6 +38,8 @@ are in [docs/design.md](docs/design.md).
 - **Import and export** Fender FUSE `.fuse` presets.
 - **Tune and record** using the amp's USB audio output.
 - **Control effects with a MIDI foot controller.**
+- **Run the amp from a phone** with the Android app, which shares the protocol
+  core and connects over USB-C OTG.
 - Works **without the amp**, using a bundled capture recorded from FUSE in 2021.
 
 Reading, editing, saving, renaming and restoring are verified on a real Super
@@ -49,6 +53,20 @@ will store, and dims everything behind it.
 
 ![Saving the live buffer to a slot, with the stage dimmed](docs/screenshots/save-to-amp.png)
 
+## The phone app
+
+The Android app in [`android/`](android/README.md) is a controller for the same
+amp. It owns Android's USB Host HID connection while every protocol detail —
+frames, reports, dump assembly, voice map, FUSE presets — stays in the shared
+Rust core. The phone can read and dump the amp, edit the front panel and all
+four effect slots, save the live buffer to an amp or FX slot, recall presets
+into the live buffer, and tune from the amp's USB audio input.
+
+The UI follows the desktop design language: the black stage, graphite panels,
+hairline geometry, IBM Plex type and one amber action per screen. Without an amp,
+**Open demo backup** on the Connect tab opens the bundled capture so every
+screen can be explored on an emulator.
+
 ## Download
 
 Get the latest build from the
@@ -60,8 +78,9 @@ Get the latest build from the
 | Windows x86-64 | `scx2-<version>-x86_64-pc-windows-msvc.zip` |
 | macOS Apple Silicon | `scx2-<version>-aarch64-apple-darwin.tar.gz` |
 | macOS Intel | `scx2-<version>-x86_64-apple-darwin.tar.gz` |
+| Android | `scx2-<version>-android.apk` |
 
-Each release also carries `SHA256SUMS` covering every archive.
+Each release also carries `SHA256SUMS` covering every archive and the APK.
 
 ### Linux
 
@@ -95,6 +114,20 @@ with `xattr -d com.apple.quarantine scx2`. The builds come from GitHub's macOS
 15 runners; older macOS versions usually work but are untested. There is no
 `.app` bundle yet — run it from a terminal, or drag the binary into
 `/Applications`.
+
+### Android
+
+Download `scx2-<version>-android.apk` and open it on the phone. The APK is
+debug-signed rather than Play-signed, so Android asks once to allow installs
+from your browser or file manager. It carries both `arm64-v8a` (phones) and
+`x86_64` (emulators) and needs Android 8.0 (API 26) or newer.
+
+Plug the amp into the phone with a **data-capable USB-C OTG cable**, accept the
+USB permission prompt, and use the **Connect** tab. The always-current build is
+also published to
+<https://sptrainerbins.blob.core.windows.net/apk/SCX2.apk>, which the
+SmartPositionAssistant download page points at. Build and release details are
+in [android/README.md](android/README.md).
 
 ## Getting started
 
@@ -136,6 +169,9 @@ On macOS nothing else is needed: the Xcode Command Line Tools supply the
 compiler and the CoreAudio, CoreMIDI and IOKit frameworks that `cpal`, `midir`
 and `hidapi` link against. Install them once with `xcode-select --install`.
 
+The Android app needs the NDK and `cargo-ndk` on top of Rust; Gradle drives the
+Rust cross-build. See [android/README.md](android/README.md#build).
+
 ## Documentation
 
 - [docs/cli.md](docs/cli.md) — command line reference
@@ -148,6 +184,7 @@ and `hidapi` link against. Install them once with `xcode-select --install`.
 - [docs/linux.md](docs/linux.md) — Linux notes and delivery spec
 - [docs/architecture.md](docs/architecture.md) — how the code is laid out
 - [docs/test-plan.md](docs/test-plan.md) — hardware test plan
+- [android/README.md](android/README.md) — the Android app, its build and release
 
 ## Credits
 

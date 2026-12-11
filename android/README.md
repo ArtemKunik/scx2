@@ -84,6 +84,13 @@ previous one. APKs are signed with the committed
 `android`) instead of the per-agent Android debug key, which would change the
 signature every run.
 
+Tagged releases also build the app in
+[`.github/workflows/build.yml`](../.github/workflows/build.yml) and attach
+`scx2-<version>-android.apk` to the GitHub Release. That copy uses
+`100 + GitHub run number` as `versionCode`, which keeps it below the Azure band
+so the blob-storage build always installs over it. `versionName` tracks the
+desktop crate (`0.4.0`).
+
 ## Run
 
 ```console

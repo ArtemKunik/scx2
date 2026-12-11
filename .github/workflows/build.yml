@@ -1,8 +1,8 @@
 name: build
 
-# Builds the scx2 editor binary for Linux, Windows and macOS, uploads them as
-# workflow artifacts on every run, and attaches them to a GitHub Release when a
-# v* tag is pushed.
+# Builds the scx2 editor binary for Linux, Windows and macOS plus the Android
+# APK, uploads them as workflow artifacts on every run, and attaches them to a
+# GitHub Release when a v* tag is pushed.
 
 on:
   push:
@@ -108,11 +108,87 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The phone app. Gradle drives android/build-rust.sh, which cross-builds the
+  # Rust core for arm64-v8a (phones) and x86_64 (emulators) through cargo-ndk
+  # and regenerates the UniFFI Kotlin binding. The APK is debug-signed with the
+  # committed keystore, so its signature is stable across releases.
+  android:
+    name: android
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Gradle 8.9 and AGP 8.7 are tested on JDK 17–21; pin 17 so a newer
+      # default JDK on the runner cannot break the wrapper.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      # The hosted image ships an Android SDK but not always this NDK, and
+      # build-rust.sh requires one. sdkmanager is idempotent.
+      - name: Install Android NDK
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then
+            sdkmanager="$(command -v sdkmanager)"
+          fi
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install \
+            "platforms;android-35" \
+            "build-tools;34.0.0" \
+            "ndk;27.0.12077973"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$sdk/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # versionCode has to grow for every published APK or Android refuses to
+      # install it over the previous build. GitHub runs stay in the 100–999
+      # band, below the 1000 + Azure build id that the blob-storage download
+      # page publishes, so that APK always installs over a GitHub one.
+      - name: Assemble debug APK
+        working-directory: android
+        run: |
+          set -euo pipefail
+          version_code=$((100 + GITHUB_RUN_NUMBER))
+          ./gradlew :app:assembleDebug --no-daemon --console=plain \
+            -Pscx2VersionCode="$version_code"
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' \
+            android/app/build.gradle.kts | head -n 1)
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+            "dist/scx2-${version}-android.apk"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: scx2-android
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
   # A GitHub Release is the only download path that works without a GitHub
-  # account, so tag pushes publish both platforms plus checksums.
+  # account, so tag pushes publish every platform plus checksums.
   release:
     name: release
-    needs: build
+    needs: [build, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
