@@ -61,7 +61,12 @@ private const val VOICE_OFFSET = 44
 private const val CABINET_OFFSET = 49
 private const val CABINET_PARAM = 0x11
 private const val KIND_STOMP = 6
+private const val KIND_MOD = 7
+private const val KIND_DELAY = 8
 private const val KIND_REVERB = 9
+
+/** The report header ends at the model id; below this the bytes are payload. */
+private const val PRESET_PAYLOAD_START = 16
 
 /** How long a tuner reading holds when a window comes back without a note. */
 private const val TUNER_HOLD_MS = 450L
@@ -153,6 +158,57 @@ data class PresetUi(
     val name: String,
 )
 
+/**
+ * A stored slot and the block payloads the live buffer can be compared with.
+ *
+ * The report header below [PRESET_PAYLOAD_START] carries bank/slot/index bytes
+ * that differ between the stored copy and the live copy, so matching starts at
+ * the model id instead.
+ */
+internal class StoredSlot(
+    val bank: Int,
+    val index: Int,
+    val name: String,
+    val blocks: Map<Int, ByteArray>,
+)
+
+/**
+ * The stored slots whose payload matches the live buffer.
+ *
+ * Bank 1 (voice presets) keeps the amp and stomp blocks; bank 2 (FX presets)
+ * keeps modulation, delay and reverb. The other half lives in the other bank,
+ * so it must not prevent a match. A block the stored slot does not carry is
+ * ignored rather than treated as a mismatch.
+ */
+internal fun matchingSlots(
+    live: Map<Int, ByteArray>,
+    slots: List<StoredSlot>,
+    bank: Int,
+): List<StoredSlot> {
+    val kinds = when (bank) {
+        1 -> listOf(AMP_BLOCK, KIND_STOMP)
+        2 -> listOf(KIND_MOD, KIND_DELAY, KIND_REVERB)
+        else -> return emptyList()
+    }
+    return slots.filter { slot ->
+        slot.bank == bank &&
+            kinds.any { kind -> slot.blocks[kind] != null } &&
+            kinds.all { kind ->
+                val stored = slot.blocks[kind] ?: return@all true
+                val current = live[kind] ?: return@all false
+                stored.samePayload(current)
+            }
+    }
+}
+
+private fun ByteArray.samePayload(other: ByteArray): Boolean {
+    if (size != other.size || size <= PRESET_PAYLOAD_START) return false
+    for (index in PRESET_PAYLOAD_START until size) {
+        if (this[index] != other[index]) return false
+    }
+    return true
+}
+
 data class VoiceUi(val index: Int, val name: String)
 
 data class CabinetUi(val id: Int, val name: String)
@@ -185,6 +241,11 @@ data class AmpUi(
     val live: LiveUi? = null,
     val editor: EffectEditorUi? = null,
     val presets: List<PresetUi> = emptyList(),
+    /// The stored Voice-knob and F/X-knob slots the live buffer matches, if any.
+    val currentVoice: PresetUi? = null,
+    val currentFx: PresetUi? = null,
+    val voiceDirty: Boolean = false,
+    val fxDirty: Boolean = false,
     val voices: List<VoiceUi> = emptyList(),
     val cabinets: List<CabinetUi> = emptyList(),
     val tuner: TunerUi = TunerUi(),
@@ -214,6 +275,13 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     private val liveRaw = mutableMapOf<Int, ByteArray>()
     private val effectModelsByKind = mutableMapOf<Int, List<EffectModelUi>>()
     private var liveName = "Live buffer"
+
+    /** Stored slots with their payloads, rebuilt from each dump refresh. */
+    private var storedSlots: List<StoredSlot> = emptyList()
+    private var currentVoice: PresetUi? = null
+    private var currentFx: PresetUi? = null
+    private var voiceDirty = false
+    private var fxDirty = false
 
     /** One byte the app wrote and the amp has not echoed yet. */
     private data class PendingLive(val value: Int, val at: Long)
@@ -336,6 +404,11 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         liveRaw.clear()
         pendingLive.clear()
         liveName = "Live buffer"
+        storedSlots = emptyList()
+        currentVoice = null
+        currentFx = null
+        voiceDirty = false
+        fxDirty = false
         Thread({
             val first = usb.write(handshakeStep1())
             Thread.sleep(140)
@@ -368,6 +441,11 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         dump = null
         liveRaw.clear()
         pendingLive.clear()
+        storedSlots = emptyList()
+        currentVoice = null
+        currentFx = null
+        voiceDirty = false
+        fxDirty = false
         demo = false
         ui = ui.copy(
             link = Link.Disconnected,
@@ -375,6 +453,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             live = null,
             editor = null,
             presets = emptyList(),
+            currentVoice = null,
+            currentFx = null,
+            voiceDirty = false,
+            fxDirty = false,
             tuner = TunerUi(),
         )
     }
@@ -431,20 +513,99 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     private fun refreshFromDump() {
         val current = dump ?: return
         dumpLive(current)?.let { applyLive(it) }
-        val presets = dumpPresets(current)
+        val views = dumpPresets(current)
             .sortedWith(compareBy({ it.bank.toInt() }, { it.index.toInt() }))
-            .map {
-                PresetUi(
-                    bank = it.bank.toInt(),
-                    index = it.index.toInt(),
-                    name = it.name.ifBlank { "(unnamed ${it.index.toInt()})" },
-                )
-            }
+        storedSlots = views.map { view ->
+            StoredSlot(
+                bank = view.bank.toInt(),
+                index = view.index.toInt(),
+                name = view.name,
+                blocks = view.blocks.associate { it.kind.toInt() to it.raw },
+            )
+        }
+        val presets = views.map {
+            PresetUi(
+                bank = it.bank.toInt(),
+                index = it.index.toInt(),
+                name = it.name.ifBlank { "(unnamed ${it.index.toInt()})" },
+            )
+        }
         ui = ui.copy(presets = presets)
         publishLive()
+        updateCurrentPresets()
         if (ui.status.startsWith("Reading") && presets.isNotEmpty()) {
             ui = ui.copy(status = "Connected. ${presets.size} presets loaded.")
         }
+    }
+
+    /**
+     * Work out which stored Voice/F/X slots the live buffer is on.
+     *
+     * The amp does not tell us the front-panel detent, so the live payload is
+     * compared with every stored slot. A unique match is the current preset;
+     * when the player edits the sound there is no match, but the last matched
+     * slot is kept so the instant-save button still targets the right preset.
+     */
+    private fun updateCurrentPresets() {
+        val clean = ui.live?.cleanChannel == true
+        val voiceMatches = matchingSlots(liveRaw, storedSlots, 1)
+            .filter { if (clean) it.index == 16 else it.index in 0..15 }
+        val fxMatches = matchingSlots(liveRaw, storedSlots, 2)
+            .filter { it.index in 0..15 }
+
+        currentVoice = if (clean && voiceMatches.isEmpty()) {
+            null
+        } else {
+            chooseCurrent(currentVoice, voiceMatches, bank = 1, lastIndex = if (clean) 16 else 15)
+        }
+        currentFx = chooseCurrent(currentFx, fxMatches, bank = 2, lastIndex = 15)
+        voiceDirty = currentVoice != null && voiceMatches.none {
+            it.bank == currentVoice?.bank && it.index == currentVoice?.index
+        }
+        fxDirty = currentFx != null && fxMatches.none {
+            it.bank == currentFx?.bank && it.index == currentFx?.index
+        }
+        publishCurrentPresets()
+    }
+
+    private fun chooseCurrent(
+        previous: PresetUi?,
+        matches: List<StoredSlot>,
+        bank: Int,
+        lastIndex: Int,
+    ): PresetUi? {
+        if (matches.isNotEmpty()) {
+            return matches.firstOrNull { it.index == previous?.index }?.toUi()
+                ?: matches.first().toUi()
+        }
+        return previous?.takeIf { it.bank == bank && it.index in 0..lastIndex }
+    }
+
+    private fun StoredSlot.toUi(): PresetUi =
+        PresetUi(bank, index, name.ifBlank { "(unnamed $index)" })
+
+    private fun publishCurrentPresets() {
+        ui = ui.copy(
+            currentVoice = currentVoice,
+            currentFx = currentFx,
+            voiceDirty = voiceDirty,
+            fxDirty = fxDirty,
+        )
+    }
+
+    private fun markCurrent(bank: Int, index: Int, name: String) {
+        val preset = PresetUi(bank, index, name.ifBlank { "(unnamed $index)" })
+        when (bank) {
+            1 -> {
+                currentVoice = preset
+                voiceDirty = false
+            }
+            2 -> {
+                currentFx = preset
+                fxDirty = false
+            }
+        }
+        publishCurrentPresets()
     }
 
     private fun applyLive(live: PresetView) {
@@ -795,6 +956,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             rememberLiveBlock(block.kind.toInt())
         }
         liveName = name
+        markCurrent(bank, index, name)
         var sent = false
         for (block in recall.blocks) {
             val raw = liveRaw[block.kind.toInt()] ?: continue
@@ -838,6 +1000,13 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             dumpAdd(it, raw)
             refreshFromDump()
         }
+        if (currentVoice?.bank == bank && currentVoice?.index == index) {
+            currentVoice = currentVoice?.copy(name = trimmed)
+        }
+        if (currentFx?.bank == bank && currentFx?.index == index) {
+            currentFx = currentFx?.copy(name = trimmed)
+        }
+        publishCurrentPresets()
         ui = ui.copy(
             error = null,
             status = if (sent) {
@@ -863,7 +1032,8 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             setError("The amp stores at most 32 bytes of ASCII.")
             return
         }
-        val sent = usb.write(savePreset(bank.toUByte(), index.toUByte(), trimmed))
+        val sent = writeStore(bank, index, trimmed)
+        markCurrent(bank, index, trimmed)
         ui = ui.copy(
             status = if (sent) {
                 "Saving “$trimmed” to bank $bank, slot $index…"
@@ -874,6 +1044,71 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         if (sent) {
             main.postDelayed({ requestDumpNow() }, 700)
         }
+    }
+
+    /**
+     * One-tap save of the live buffer back to the preset(s) the amp is on.
+     *
+     * The SCX2 stores a whole sound as two independent knob positions: a voice
+     * slot (amp/stomp) and an FX slot (mod/delay/reverb). When both are known,
+     * both are written; the names stay exactly as they were stored.
+     */
+    fun saveCurrent() {
+        val live = ui.live ?: run {
+            setError("There is no live buffer to save.")
+            return
+        }
+        val voice = currentVoice
+        val fx = currentFx
+        if (voice == null && fx == null) {
+            setError("The amp has not reported a stored preset for this sound. Pick a slot with Save live.")
+            return
+        }
+        val voiceTarget = voice?.takeIf { voiceDirty }
+        val fxTarget = fx?.takeIf { fxDirty }
+        if (voiceTarget == null && fxTarget == null) {
+            ui = ui.copy(status = "The live buffer already matches the current preset.")
+            return
+        }
+        if (live.cleanChannel && voiceTarget != null && voiceTarget.index != 16) {
+            setError("Channel 1 saves to the Clean Channel slot. Use Save live to choose it.")
+            return
+        }
+
+        val targets = mutableListOf<String>()
+        var sent = false
+        voiceTarget?.let { preset ->
+            val name = storedName(preset)
+            sent = writeStore(preset.bank, preset.index, name) || sent
+            markCurrent(preset.bank, preset.index, name)
+            targets += "voice ${preset.index + 1} “$name”"
+        }
+        fxTarget?.let { preset ->
+            val name = storedName(preset)
+            sent = writeStore(preset.bank, preset.index, name) || sent
+            markCurrent(preset.bank, preset.index, name)
+            targets += "FX ${preset.index + 1} “$name”"
+        }
+        ui = ui.copy(
+            status = if (sent) {
+                "Saved the live buffer to ${targets.joinToString(" and ")}…"
+            } else {
+                "Save is a dry run: no amp is connected."
+            },
+        )
+        if (sent) {
+            main.postDelayed({ requestDumpNow() }, 700)
+        }
+    }
+
+    private fun writeStore(bank: Int, index: Int, name: String): Boolean =
+        usb.write(savePreset(bank.toUByte(), index.toUByte(), name))
+
+    /** Keep a stored name; only an unnamed slot borrows the live buffer's name. */
+    private fun storedName(preset: PresetUi): String {
+        if (!preset.name.startsWith("(unnamed")) return preset.name
+        return liveName.takeIf { it.isNotBlank() && it != "Live buffer" }
+            ?: "Preset ${preset.index + 1}"
     }
 
     fun requestDumpNow() {

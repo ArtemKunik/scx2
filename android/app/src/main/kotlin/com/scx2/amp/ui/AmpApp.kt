@@ -367,6 +367,7 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LiveTitle(live)
+        CurrentPresetBar(ui, vm)
         FrontPanel(live, vm)
         Cabinet(live) { ampOpen = true }
         SectionRow("Signal chain", "${live.effects.count { it.loaded }} of 4 loaded")
@@ -414,6 +415,68 @@ private fun LiveTitle(live: LiveUi) {
                     "Press Channel on the amp to use a Channel 2 voice.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Scx2.Red,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CurrentPresetBar(ui: AmpUi, vm: AmpViewModel) {
+    val voice = ui.currentVoice
+    val fx = ui.currentFx
+    val ready = (voice != null && ui.voiceDirty) || (fx != null && ui.fxDirty)
+    val known = voice != null || fx != null
+
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Caps("Current preset")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    voice?.name?.ifBlank { "(unnamed)" } ?: "Live buffer (not stored)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (ui.voiceDirty) Scx2.Amber else Scx2.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (voice != null) {
+                    Mono(
+                        if (voice.index == 16) {
+                            "Clean Channel · channel 1" +
+                                if (ui.voiceDirty) " · edited" else " · stored"
+                        } else {
+                            "Voice ${voice.index + 1} / 16" +
+                                if (ui.voiceDirty) " · edited" else " · stored"
+                        },
+                        color = Scx2.TextTertiary,
+                        size = 10,
+                    )
+                }
+                if (fx != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "FX ${fx.index + 1} / 16 · ${fx.name}" +
+                            if (ui.fxDirty) " · edited" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ui.fxDirty) Scx2.Amber else Scx2.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            AmberButton("Save current", enabled = ready) { vm.saveCurrent() }
+        }
+        if (!ready) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (known) {
+                    "No unsaved changes in the live buffer."
+                } else {
+                    "Turn the amp's Voice or F/X knob, or load a preset, before using Save current."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Scx2.TextTertiary,
             )
         }
     }
@@ -1019,7 +1082,13 @@ private fun PresetsScreen(ui: AmpUi, vm: AmpViewModel, onOpenLive: () -> Unit) {
                         ui.presets.filter { it.bank == bank },
                         key = { "$bank-${it.index}" },
                     ) { preset ->
-                        PresetRow(preset, detail == preset) { detail = preset }
+                        val current = listOfNotNull(ui.currentVoice, ui.currentFx)
+                            .any { it.bank == preset.bank && it.index == preset.index }
+                        PresetRow(
+                            preset = preset,
+                            selected = detail == preset,
+                            current = current,
+                        ) { detail = preset }
                     }
                 }
             }
@@ -1048,13 +1117,18 @@ private fun PresetsScreen(ui: AmpUi, vm: AmpViewModel, onOpenLive: () -> Unit) {
 }
 
 @Composable
-private fun PresetRow(preset: PresetUi, selected: Boolean, onClick: () -> Unit) {
+private fun PresetRow(
+    preset: PresetUi,
+    selected: Boolean,
+    current: Boolean,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (selected) Scx2.Raised else Color.Transparent)
+            .background(if (selected || current) Scx2.Raised else Color.Transparent)
             .drawBehind {
-                if (selected) drawRect(Scx2.Amber, size = Size(2.dp.toPx(), size.height))
+                if (selected || current) drawRect(Scx2.Amber, size = Size(2.dp.toPx(), size.height))
             }
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1065,10 +1139,15 @@ private fun PresetRow(preset: PresetUi, selected: Boolean, onClick: () -> Unit) 
         Text(
             preset.name.ifBlank { "(unnamed)" },
             style = MaterialTheme.typography.titleMedium,
-            color = if (selected) Scx2.Text else Scx2.TextSecondary,
+            color = if (selected || current) Scx2.Text else Scx2.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        if (current) {
+            Spacer(Modifier.width(8.dp))
+            Mono("NOW", color = Scx2.Amber, size = 9, weight = FontWeight.Medium)
+        }
     }
 }
 
