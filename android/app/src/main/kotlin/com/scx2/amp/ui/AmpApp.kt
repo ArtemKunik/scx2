@@ -361,13 +361,14 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
     }
 
     var ampOpen by remember { mutableStateOf(false) }
+    var saveOpen by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LiveTitle(live)
-        CurrentPresetBar(ui, vm)
+        CurrentPresetBar(ui, vm) { saveOpen = true }
         FrontPanel(live, vm)
         Cabinet(live) { ampOpen = true }
         SectionRow("Signal chain", "${live.effects.count { it.loaded }} of 4 loaded")
@@ -395,6 +396,7 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
             onPickCabinet = { vm.setCabinet(it) },
         )
     }
+    if (saveOpen) SaveDialog(ui, vm) { saveOpen = false }
     ui.editor?.let { editor ->
         EffectEditorDialog(editor, vm) { vm.closeEffectEditor() }
     }
@@ -421,11 +423,12 @@ private fun LiveTitle(live: LiveUi) {
 }
 
 @Composable
-private fun CurrentPresetBar(ui: AmpUi, vm: AmpViewModel) {
+private fun CurrentPresetBar(ui: AmpUi, vm: AmpViewModel, onSaveLive: () -> Unit) {
     val voice = ui.currentVoice
     val fx = ui.currentFx
     val ready = (voice != null && ui.voiceDirty) || (fx != null && ui.fxDirty)
     val known = voice != null || fx != null
+    val canSaveLive = ui.live != null
 
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -465,15 +468,26 @@ private fun CurrentPresetBar(ui: AmpUi, vm: AmpViewModel) {
                 }
             }
             Spacer(Modifier.width(10.dp))
-            AmberButton("Save current", enabled = ready) { vm.saveCurrent() }
+            // When nothing is dirty but the live buffer exists, there is still
+            // one useful action: store it in a slot the person chooses. That
+            // keeps the main screen from being a dead end when the Voice half
+            // does not match a stored preset (for example after a speaker
+            // change made before this app saw the preset).
+            AmberButton(
+                if (ready) "Save current" else "Save live…",
+                enabled = ready || canSaveLive,
+            ) {
+                if (ready) vm.saveCurrent() else onSaveLive()
+            }
         }
         if (!ready) {
             Spacer(Modifier.height(6.dp))
             Text(
-                if (known) {
-                    "No unsaved changes in the live buffer."
-                } else {
-                    "Turn the amp's Voice or F/X knob, or load a preset, before using Save current."
+                when {
+                    !canSaveLive -> "There is no live buffer to save."
+                    !known -> "No stored preset matches this live buffer. Save it to a slot."
+                    voice == null -> "The Voice half is not matched to a slot. Save it to one."
+                    else -> "No unsaved changes in the live buffer. Save live stores it in a slot."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = Scx2.TextTertiary,

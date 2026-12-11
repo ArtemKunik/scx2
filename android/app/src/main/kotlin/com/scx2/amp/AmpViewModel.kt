@@ -184,6 +184,7 @@ internal fun matchingSlots(
     live: Map<Int, ByteArray>,
     slots: List<StoredSlot>,
     bank: Int,
+    ignore: (kind: Int, offset: Int) -> Boolean = { _, _ -> false },
 ): List<StoredSlot> {
     val kinds = when (bank) {
         1 -> listOf(AMP_BLOCK, KIND_STOMP)
@@ -196,14 +197,19 @@ internal fun matchingSlots(
             kinds.all { kind ->
                 val stored = slot.blocks[kind] ?: return@all true
                 val current = live[kind] ?: return@all false
-                stored.samePayload(current)
+                stored.samePayload(current, kind, ignore)
             }
     }
 }
 
-private fun ByteArray.samePayload(other: ByteArray): Boolean {
+private fun ByteArray.samePayload(
+    other: ByteArray,
+    kind: Int,
+    ignore: (kind: Int, offset: Int) -> Boolean,
+): Boolean {
     if (size != other.size || size <= PRESET_PAYLOAD_START) return false
     for (index in PRESET_PAYLOAD_START until size) {
+        if (ignore(kind, index)) continue
         if (this[index] != other[index]) return false
     }
     return true
@@ -548,8 +554,22 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun updateCurrentPresets() {
         val clean = ui.live?.cleanChannel == true
-        val voiceMatches = matchingSlots(liveRaw, storedSlots, 1)
+        val exactVoiceMatches = matchingSlots(liveRaw, storedSlots, 1)
             .filter { if (clean) it.index == 16 else it.index in 0..15 }
+        // A live buffer that was loaded from a slot and then changed only at
+        // the speaker no longer matches it exactly. If exactly one stored slot
+        // agrees on everything else, that is still the slot being edited:
+        // keep it as the Save current target instead of losing the target.
+        val cabinetOnlyVoice = if (!clean && exactVoiceMatches.isEmpty()) {
+            matchingSlots(liveRaw, storedSlots, 1) { kind, offset ->
+                kind == AMP_BLOCK && offset == CABINET_OFFSET
+            }
+                .filter { it.index in 0..15 }
+                .singleOrNull()
+        } else {
+            null
+        }
+        val voiceMatches = cabinetOnlyVoice?.let { listOf(it) } ?: exactVoiceMatches
         val fxMatches = matchingSlots(liveRaw, storedSlots, 2)
             .filter { it.index in 0..15 }
 
@@ -559,9 +579,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             chooseCurrent(currentVoice, voiceMatches, bank = 1, lastIndex = if (clean) 16 else 15)
         }
         currentFx = chooseCurrent(currentFx, fxMatches, bank = 2, lastIndex = 15)
-        voiceDirty = currentVoice != null && voiceMatches.none {
+        val voiceStillMatches = voiceMatches.any {
             it.bank == currentVoice?.bank && it.index == currentVoice?.index
         }
+        voiceDirty = currentVoice != null && (cabinetOnlyVoice != null || !voiceStillMatches)
         fxDirty = currentFx != null && fxMatches.none {
             it.bank == currentFx?.bank && it.index == currentFx?.index
         }

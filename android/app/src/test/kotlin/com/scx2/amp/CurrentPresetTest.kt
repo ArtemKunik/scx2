@@ -93,6 +93,41 @@ class CurrentPresetTest {
     }
 
     @Test
+    fun `a cabinet-only edit still finds the voice slot being edited`() {
+        val storedAmp = block(5, 0x0053, 0x10).also { it[49] = 5 }
+        val liveAmp = block(5, 0x0053, 0x10).also { it[49] = 0 }
+        val voice = slot(1, 6, "'65 Deluxe", blocks = arrayOf(5 to storedAmp))
+
+        val matches = matchingSlots(mapOf(5 to liveAmp), listOf(voice), bank = 1) { kind, offset ->
+            kind == 5 && offset == 49
+        }
+
+        assertEquals(listOf(voice), matches)
+    }
+
+    @Test
+    fun `ignoring the cabinet does not ignore a stomp byte at the same offset`() {
+        val storedAmp = block(5, 0x0053, 0x10).also { it[49] = 5 }
+        val liveAmp = block(5, 0x0053, 0x10).also { it[49] = 5 }
+        val storedStomp = block(6, 0x0007, 0x30).also { it[49] = 1 }
+        val liveStomp = block(6, 0x0007, 0x30).also { it[49] = 2 }
+        val voice = slot(
+            1,
+            6,
+            "'65 Deluxe",
+            blocks = arrayOf(5 to storedAmp, 6 to storedStomp),
+        )
+
+        val matches = matchingSlots(
+            mapOf(5 to liveAmp, 6 to liveStomp),
+            listOf(voice),
+            bank = 1,
+        ) { kind, offset -> kind == 5 && offset == 49 }
+
+        assertTrue(matches.isEmpty())
+    }
+
+    @Test
     fun `an FX slot matches on modulation delay and reverb only`() {
         val live = mapOf(
             5 to block(5, 0x0067, 0x01),
