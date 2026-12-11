@@ -60,6 +60,9 @@ private const val NAME_BLOCK = 4
 private const val VOICE_OFFSET = 44
 private const val CABINET_OFFSET = 49
 private const val CABINET_PARAM = 0x11
+private const val GATE_DEPTH_OFFSET = 41
+private const val GATE_THRESHOLD_OFFSET = 47
+private const val GATE_DEPTH_PARAM = 0x09
 private const val KIND_STOMP = 6
 private const val KIND_MOD = 7
 private const val KIND_DELAY = 8
@@ -140,6 +143,18 @@ data class EffectEditorUi(
     val models: List<EffectModelUi>,
 )
 
+/**
+ * The amp's built-in noise gate, the two controls FUSE puts under the amp.
+ *
+ * Depth has its own direct-control index; the threshold pair is written as
+ * part of the amp block, because the amp does not expose it as a single
+ * direct-control byte.
+ */
+data class GateUi(
+    val depth: Int = 0,
+    val threshold: Int = 0,
+)
+
 data class LiveUi(
     val name: String,
     val voiceIndex: Int,
@@ -147,6 +162,7 @@ data class LiveUi(
     val cabinet: Int,
     val cabinetName: String?,
     val knobs: Map<Int, Int>,
+    val gate: GateUi,
     val effects: List<EffectUi>,
     val cleanChannel: Boolean,
     val model: Int,
@@ -683,6 +699,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val voiceName = voiceModelName(voice, model)
         val cabinet = amp[CABINET_OFFSET].toInt() and 0xFF
         val knobs = KNOBS.associate { it.index to (amp[32 + it.index].toInt() and 0xFF) }
+        val gate = GateUi(
+            depth = amp[GATE_DEPTH_OFFSET].toInt() and 0xFF,
+            threshold = amp[GATE_THRESHOLD_OFFSET].toInt() and 0xFF,
+        )
         val effects = EFFECT_KINDS.map { (kind, label) ->
             val raw = liveRaw[kind]
             val effectModel = raw?.let { readU16(it, 16) } ?: 0
@@ -707,6 +727,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
                 cabinet = cabinet,
                 cabinetName = cabinetName(cabinet.toUByte()),
                 knobs = knobs,
+                gate = gate,
                 effects = effects,
                 cleanChannel = model == 0x00EB,
                 model = model,
@@ -885,6 +906,34 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (!sent && !demo) log("Amp not connected; ${KNOBS.firstOrNull { it.index == index }?.label ?: "knob"} changed locally.")
         publishLive()
+    }
+
+    /** FUSE's NG Depth; the amp exposes it at direct-control index 0x09. */
+    fun setGateDepth(value: Int) {
+        setAmpParam(GATE_DEPTH_PARAM, value)
+    }
+
+    /**
+     * FUSE's NG Thresh. The amp stores it at offset 47 and does not expose a
+     * single direct-control byte for it, so it goes out with the amp block.
+     */
+    fun setGateThreshold(value: Int) {
+        val amp = liveRaw[AMP_BLOCK] ?: return
+        if (ui.live?.cleanChannel == true) {
+            setError("The Clean Channel is analogue: switch to a Channel 2 voice on the amp first.")
+            return
+        }
+        val clamped = value.coerceIn(0, 255)
+        if ((amp[GATE_THRESHOLD_OFFSET].toInt() and 0xFF) == clamped) return
+        amp[GATE_THRESHOLD_OFFSET] = clamped.toByte()
+        rememberLiveBlock(AMP_BLOCK)
+        val sent = usb.write(asHostFrame(amp, HOST_CONTROL.toUByte()))
+        if (sent) usb.write(executeModelChange())
+        publishLive()
+        log(
+            "Noise gate threshold → $clamped" +
+                if (sent) "" else " (dry run without an amp)",
+        )
     }
 
     fun setVoice(index: Int) {

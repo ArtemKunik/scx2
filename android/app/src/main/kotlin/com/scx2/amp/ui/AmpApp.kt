@@ -370,6 +370,7 @@ private fun LiveScreen(ui: AmpUi, vm: AmpViewModel) {
         LiveTitle(live)
         CurrentPresetBar(ui, vm) { saveOpen = true }
         FrontPanel(live, vm)
+        NoiseGatePanel(live, vm)
         Cabinet(live) { ampOpen = true }
         SectionRow("Signal chain", "${live.effects.count { it.loaded }} of 4 loaded")
         live.effects.chunked(2).forEach { row ->
@@ -519,6 +520,32 @@ private fun FrontPanel(live: LiveUi, vm: AmpViewModel) {
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+@Composable
+private fun NoiseGatePanel(live: LiveUi, vm: AmpViewModel) {
+    Panel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Caps("Noise gate")
+            Spacer(Modifier.weight(1f))
+            Mono("BUILT-IN", color = Scx2.TextTertiary, size = 9, weight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Dial("Threshold", live.gate.threshold) { vm.setGateThreshold(it) }
+            Dial("Depth", live.gate.depth) { vm.setGateDepth(it) }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (live.cleanChannel) {
+                "The Clean Channel is analogue; the gate is only available on a Channel 2 voice."
+            } else {
+                "FUSE's built-in gate: Threshold sets when it opens, Depth sets how hard it clamps."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (live.cleanChannel) Scx2.Red else Scx2.TextTertiary,
+        )
     }
 }
 
