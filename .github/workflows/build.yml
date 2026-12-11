@@ -120,7 +120,7 @@ jobs:
 
       # Gradle 8.9 and AGP 8.7 are tested on JDK 17–21; pin 17 so a newer
       # default JDK on the runner cannot break the wrapper.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -164,8 +164,18 @@ jobs:
         run: |
           set -euo pipefail
           version_code=$((100 + GITHUB_RUN_NUMBER))
-          ./gradlew :app:assembleDebug --no-daemon --console=plain \
-            -Pscx2VersionCode="$version_code"
+          # Hosted runners share an egress IP, and Maven Central rate-limits it
+          # with 429s during dependency resolution. A retry a few seconds later
+          # almost always gets through; successful downloads are cached.
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleDebug --no-daemon --console=plain \
+              -Pscx2VersionCode="$version_code"; then
+              exit 0
+            fi
+            echo "Gradle attempt $attempt failed; retrying in $((attempt * 20))s..." >&2
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       - name: Package
         run: |
