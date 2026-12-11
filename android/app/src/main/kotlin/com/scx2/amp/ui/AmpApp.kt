@@ -1168,12 +1168,39 @@ private fun RenameDialog(preset: PresetUi, vm: AmpViewModel, onDismiss: () -> Un
     }
 }
 
+/**
+ * The name the save dialog shows for a slot.
+ *
+ * Until the person edits the field, an occupied slot keeps the name it already
+ * has: saving the live buffer over a preset must not silently rename it to the
+ * live buffer's name. Empty slots fall back to the live name.
+ */
+internal fun saveNameFor(
+    presets: List<PresetUi>,
+    bank: Int,
+    index: Int,
+    fallback: String,
+): String = presets.firstOrNull { it.bank == bank && it.index == index }
+    ?.name
+    ?.takeIf { it.isNotBlank() }
+    ?: fallback
+
 @Composable
 private fun SaveDialog(ui: AmpUi, vm: AmpViewModel, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(ui.live?.name?.takeIf { it != "Live buffer" } ?: "My preset") }
+    val fallback = ui.live?.name?.takeIf { it != "Live buffer" } ?: "My preset"
+    var name by remember { mutableStateOf(saveNameFor(ui.presets, 1, 1, fallback)) }
+    var nameTouched by remember { mutableStateOf(false) }
     var bank by remember { mutableIntStateOf(1) }
     var slot by remember { mutableIntStateOf(1) }
     val slots = if (bank == 1) 0..16 else 0..15
+
+    // Follow the picked slot while the field is untouched, so tapping an
+    // existing preset shows the name that is already stored there.
+    fun choose(nextBank: Int, nextSlot: Int) {
+        bank = nextBank
+        slot = nextSlot
+        if (!nameTouched) name = saveNameFor(ui.presets, nextBank, nextSlot, fallback)
+    }
 
     ScxDialog(onDismiss) {
         Caps("Save live buffer")
@@ -1184,7 +1211,12 @@ private fun SaveDialog(ui: AmpUi, vm: AmpViewModel, onDismiss: () -> Unit) {
         Caps("Name")
         BasicTextField(
             value = name,
-            onValueChange = { if (it.length <= 32) name = it },
+            onValueChange = {
+                if (it.length <= 32) {
+                    name = it
+                    nameTouched = true
+                }
+            },
             singleLine = true,
             textStyle = MaterialTheme.typography.titleMedium.copy(color = Scx2.Text),
             cursorBrush = SolidColor(Scx2.Amber),
@@ -1207,8 +1239,8 @@ private fun SaveDialog(ui: AmpUi, vm: AmpViewModel, onDismiss: () -> Unit) {
         Caps("Bank")
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BankChoice("Amp voice", bank == 1) { bank = 1; slot = 1 }
-            BankChoice("FX", bank == 2) { bank = 2; slot = 0 }
+            BankChoice("Amp voice", bank == 1) { choose(1, 1) }
+            BankChoice("FX", bank == 2) { choose(2, 0) }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -1219,7 +1251,7 @@ private fun SaveDialog(ui: AmpUi, vm: AmpViewModel, onDismiss: () -> Unit) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { slot = index }
+                        .clickable { choose(bank, index) }
                         .drawBehind {
                             if (slot == index) {
                                 drawRect(Scx2.Amber, size = Size(2.dp.toPx(), size.height))
