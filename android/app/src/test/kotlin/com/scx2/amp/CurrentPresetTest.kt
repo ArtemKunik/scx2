@@ -84,6 +84,15 @@ class CurrentPresetTest {
     }
 
     @Test
+    fun `turning the cabinet off no longer matches the voice slot`() {
+        val storedAmp = block(5, 0x0053, 0x10).also { it[49] = 5 }
+        val liveAmp = block(5, 0x0053, 0x10).also { it[49] = 0 }
+        val voice = slot(1, 6, "'65 Deluxe", blocks = arrayOf(5 to storedAmp))
+
+        assertTrue(matchingSlots(mapOf(5 to liveAmp), listOf(voice), bank = 1).isEmpty())
+    }
+
+    @Test
     fun `an FX slot matches on modulation delay and reverb only`() {
         val live = mapOf(
             5 to block(5, 0x0067, 0x01),

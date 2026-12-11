@@ -531,8 +531,8 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         ui = ui.copy(presets = presets)
+        // publishLive() re-runs updateCurrentPresets() for the fresh payload.
         publishLive()
-        updateCurrentPresets()
         if (ui.status.startsWith("Reading") && presets.isNotEmpty()) {
             ui = ui.copy(status = "Connected. ${presets.size} presets loaded.")
         }
@@ -692,6 +692,11 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             ),
         )
         refreshEditor()
+        // A local edit (voice, cabinet, knob, effect) changes liveRaw without
+        // an amp report arriving. Re-run the match here so the current-preset
+        // panel and Save current notice the edit immediately instead of
+        // waiting for the next dump.
+        updateCurrentPresets()
     }
 
     // ---------------------------------------------------------------------
