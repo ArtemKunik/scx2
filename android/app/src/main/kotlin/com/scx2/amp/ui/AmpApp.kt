@@ -66,6 +66,7 @@ import com.scx2.amp.AmpViewModel
 import com.scx2.amp.EffectEditorUi
 import com.scx2.amp.EffectModelUi
 import com.scx2.amp.EffectUi
+import com.scx2.amp.GATE_THRESHOLD_MAX
 import com.scx2.amp.KNOBS
 import com.scx2.amp.Link
 import com.scx2.amp.LiveUi
