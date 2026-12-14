@@ -11,6 +11,7 @@ mod fx;
 mod fxeditor;
 mod fxmodels;
 mod fxpanel;
+mod gate;
 mod hardware;
 mod import;
 mod info;

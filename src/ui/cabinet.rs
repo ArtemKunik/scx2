@@ -145,6 +145,7 @@ impl App {
                     baseline: baseline[knob.offset],
                     editable,
                     epoch: self.panel_epoch,
+                    group: "amp-panel",
                 },
             );
             if response.dragged() {

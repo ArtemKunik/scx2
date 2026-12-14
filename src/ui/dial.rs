@@ -43,6 +43,9 @@ pub(super) struct Setting<'a> {
     /// Changes when the panel is replaced wholesale, which snaps the pointer
     /// instead of sweeping it from the previous preset's value.
     pub(super) epoch: u64,
+    /// Keeps the same parameter's dials apart when it is drawn on two
+    /// surfaces, such as the amp panel and the noise gate strip.
+    pub(super) group: &'static str,
 }
 
 pub(super) fn knob_widget(
@@ -57,11 +60,19 @@ pub(super) fn knob_widget(
         baseline,
         editable,
         epoch,
+        group,
     } = setting;
     let center = slot.center_top() + Vec2::new(0.0, 22.0 + DIAL_R);
-    let id = Id::new(("knob", knob.offset, epoch));
+    let id = Id::new((group, knob.offset, epoch));
     let voice = (44..=46).contains(&knob.offset);
-    let range = if voice { 13.0 } else { 255.0 };
+    let gate_threshold = params::is_gate_threshold(knob.offset);
+    let range = if voice {
+        13.0
+    } else if gate_threshold {
+        params::GATE_THRESHOLD_MAX as f32
+    } else {
+        255.0
+    };
 
     let hit = Rect::from_min_max(
         center - Vec2::new(DIAL_R * 1.05, DIAL_R * 1.05),
@@ -101,9 +112,11 @@ pub(super) fn knob_widget(
     let track = Color32::from_white_alpha(20);
     arc(painter, center, TRACK_R, SWEEP_START, SWEEP_END, stroke(1.0, track));
 
-    // Ticks, outside the track. Eleven marks, like a real scale.
-    for tick in 0..11 {
-        let t = tick as f32 / 10.0;
+    // Ticks, outside the track. Eleven marks, like a real scale; the discrete
+    // gate threshold gets one per value.
+    let ticks = if gate_threshold { 10 } else { 11 };
+    for tick in 0..ticks {
+        let t = tick as f32 / (ticks - 1) as f32;
         let angle = SWEEP_START + (SWEEP_END - SWEEP_START) * t;
         let dir = Vec2::new(angle.cos(), angle.sin());
         painter.line_segment(
@@ -146,6 +159,8 @@ pub(super) fn knob_widget(
         models::model_name(Kind::Amp, models::voice_model_id(*value))
             .unwrap_or("Unknown")
             .to_string()
+    } else if gate_threshold {
+        format!("{}", (*value).min(params::GATE_THRESHOLD_MAX))
     } else {
         scale10(*value)
     };
@@ -189,6 +204,12 @@ pub(super) fn knob_widget(
     };
     let value_text = if voice {
         readout.clone()
+    } else if gate_threshold {
+        format!(
+            "{} / {}",
+            (*value).min(params::GATE_THRESHOLD_MAX),
+            params::GATE_THRESHOLD_MAX
+        )
     } else {
         format!("{} / 10", scale10(*value))
     };

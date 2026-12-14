@@ -30,8 +30,9 @@ the same stage and type; the rules behind both are in
 ## What it does
 
 - **Browse and back up** every preset stored in the amp, to a lossless JSON file.
-- **Edit the front panel** — Volume, Gain, Treble, Middle, Bass and Voice — and
-  the four effect slots: stomp, modulation, delay and reverb.
+- **Edit the front panel** — Volume, Gain, Treble, Middle, Bass and Voice — the
+  built-in noise gate's Threshold and Depth, and the four effect slots: stomp,
+  modulation, delay and reverb.
 - **Pick amps and cabinets** from the fourteen Super Champ X2 voices and FUSE's
   cabinet list.
 - **Save to a slot**, rename stored presets, and restore a whole backup.

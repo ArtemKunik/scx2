@@ -215,7 +215,7 @@ pub const KNOBS: &[KnobSpec] = &[
         offset: 47,
         name: "Gate threshold",
         standard: false,
-        hint: "Guessed: noise-gate threshold, 16-bit pair with offset 48.",
+        hint: "Guessed: FUSE's NG Thresh, a discrete 0..9 choice, written with the amp block.",
     },
     KnobSpec {
         offset: 51,
@@ -233,6 +233,28 @@ pub const KNOBS: &[KnobSpec] = &[
 
 pub fn knob_spec(offset: usize) -> Option<&'static KnobSpec> {
     KNOBS.iter().find(|spec| spec.offset == offset)
+}
+
+/// The two parameters drawn by the built-in noise gate strip.
+///
+/// FUSE calls them NG Thresh and NG Depth. They are always on screen, so they
+/// are not offered again as optional panel knobs.
+pub const GATE_THRESHOLD_OFFSET: usize = 47;
+pub const GATE_DEPTH_OFFSET: usize = 41;
+pub const GATE_OFFSETS: [usize; 2] = [GATE_THRESHOLD_OFFSET, GATE_DEPTH_OFFSET];
+
+/// FUSE's NG Thresh is a discrete 0..9 choice, not a 0..255 continuous knob.
+///
+/// The amp stores it directly at [`GATE_THRESHOLD_OFFSET`] and rejects or
+/// quantises larger values, so the editor must not present a wider range.
+pub const GATE_THRESHOLD_MAX: u8 = 9;
+
+pub fn is_gate(offset: usize) -> bool {
+    GATE_OFFSETS.contains(&offset)
+}
+
+pub fn is_gate_threshold(offset: usize) -> bool {
+    offset == GATE_THRESHOLD_OFFSET
 }
 
 /// Display name for a known block offset.

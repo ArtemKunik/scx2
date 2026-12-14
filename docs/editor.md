@@ -16,15 +16,24 @@ spring reverb tank or rack processor — in the focused editor, where the knobs
 are big enough to read.
 
 Every knob and parameter cell is shown on a **0–10 scale**, like the amp's front
-panel; the full 0–255 byte is still what gets sent to the amp.
+panel; the full 0–255 byte is still what gets sent to the amp. The noise gate
+threshold is the one exception: NG Thresh is a discrete 0–9 choice, so it is
+shown as that integer rather than stretched over the scale.
 
 ## Knobs and parameters
 
 Dragging a knob changes the value; the `x` on the knob (or a right-click)
 removes it again. The `+` on the panel lists the front-panel set and, below it,
 the parameters only direct control can reach (presence, resonance, master, bias,
-gate, sag, bright…). FUSE's own Super Champ X2 model table names most of them;
-the few that are still guesses say so in their hint.
+sag, bright…). FUSE's own Super Champ X2 model table names most of them; the
+few that are still guesses say so in their hint.
+
+The amp's built-in **noise gate** has its own strip under the cabinet, not a
+slot in that menu: **Threshold** and **Depth**, the two controls FUSE puts under
+the amp. Threshold is FUSE's discrete `0..9` NG Thresh; Depth is the continuous
+NG Depth. It is shown for stored presets too, and is read-only there like the
+front-panel knobs. On Channel 1 the strip says why the analogue channel has no
+gate.
 
 **Cabinet** is not a knob: it is chosen together with the voice in the amp &
 speaker picker. The menu's **Device** section holds **USB Gain…**, the amp's USB

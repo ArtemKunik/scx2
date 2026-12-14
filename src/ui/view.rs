@@ -9,6 +9,7 @@ use eframe::egui::{self, Align2, Color32, Id, Margin, Ui, Vec2};
 use super::art::Art;
 use super::cabinet::{panel_layout, CABINET_PAD};
 use super::chain::PEDAL_H;
+use super::gate::GATE_H;
 use super::theme::*;
 use super::App;
 
@@ -156,7 +157,9 @@ impl App {
         let fixed = panel_h
             + 2.0 * CABINET_PAD
             + 14.0
-            + 18.0
+            + 14.0
+            + GATE_H
+            + 14.0
             + PEDAL_H
             + 14.0
             + tuner_h
@@ -184,7 +187,9 @@ impl App {
                         ui.set_width(width);
                         ui.spacing_mut().item_spacing.y = 0.0;
                         self.amp(ui, art, &preset, width, panel_h, grille_h);
-                        ui.add_space(18.0);
+                        ui.add_space(14.0);
+                        self.noise_gate(ui, &preset, width);
+                        ui.add_space(14.0);
                         self.pedals(ui, art, &preset, width);
                         if self.show_tuner {
                             ui.add_space(14.0);

@@ -533,7 +533,7 @@ private fun NoiseGatePanel(live: LiveUi, vm: AmpViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Dial("Threshold", live.gate.threshold) { vm.setGateThreshold(it) }
+            Dial("Threshold", live.gate.threshold, max = GATE_THRESHOLD_MAX) { vm.setGateThreshold(it) }
             Dial("Depth", live.gate.depth) { vm.setGateDepth(it) }
         }
         Spacer(Modifier.height(4.dp))
@@ -550,8 +550,8 @@ private fun NoiseGatePanel(live: LiveUi, vm: AmpViewModel) {
 }
 
 @Composable
-private fun Dial(label: String, value: Int, onChange: (Int) -> Unit) {
-    val fraction = value.coerceIn(0, 255) / 255f
+private fun Dial(label: String, value: Int, max: Int = 255, onChange: (Int) -> Unit) {
+    val fraction = value.coerceIn(0, max) / max.toFloat()
     val current by rememberUpdatedState(value)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(84.dp)) {
@@ -561,7 +561,7 @@ private fun Dial(label: String, value: Int, onChange: (Int) -> Unit) {
                 .pointerInput(Unit) {
                     detectVerticalDragGestures { change, dragAmount ->
                         change.consume()
-                        val next = (current - dragAmount / 2.5f).roundToInt().coerceIn(0, 255)
+                        val next = (current - dragAmount / 2.5f).roundToInt().coerceIn(0, max)
                         if (next != current) onChange(next)
                     }
                 },

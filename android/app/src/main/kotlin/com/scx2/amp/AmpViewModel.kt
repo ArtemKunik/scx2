@@ -81,6 +81,13 @@ private const val TUNER_HOLD_MS = 450L
  */
 private const val LIVE_PENDING_TTL_MS = 5_000L
 
+/**
+ * FUSE's NG Thresh is a discrete 0..9 choice. The amp stores it directly at
+ * [GATE_THRESHOLD_OFFSET] and does not keep a wider byte, so the dial and the
+ * write must both stay inside this range.
+ */
+const val GATE_THRESHOLD_MAX = 9
+
 /** The five knobs that are also on the amp's front panel, plus Middle. */
 data class KnobSpec(val index: Int, val label: String)
 
@@ -146,9 +153,9 @@ data class EffectEditorUi(
 /**
  * The amp's built-in noise gate, the two controls FUSE puts under the amp.
  *
- * Depth has its own direct-control index; the threshold pair is written as
- * part of the amp block, because the amp does not expose it as a single
- * direct-control byte.
+ * Threshold is FUSE's discrete 0..9 NG Thresh; it is written as part of the amp
+ * block, because the amp does not expose it as a single direct-control byte.
+ * Depth has its own direct-control index.
  */
 data class GateUi(
     val depth: Int = 0,
@@ -923,7 +930,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             setError("The Clean Channel is analogue: switch to a Channel 2 voice on the amp first.")
             return
         }
-        val clamped = value.coerceIn(0, 255)
+        val clamped = value.coerceIn(0, GATE_THRESHOLD_MAX)
         if ((amp[GATE_THRESHOLD_OFFSET].toInt() and 0xFF) == clamped) return
         amp[GATE_THRESHOLD_OFFSET] = clamped.toByte()
         rememberLiveBlock(AMP_BLOCK)

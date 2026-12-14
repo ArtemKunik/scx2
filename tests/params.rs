@@ -51,6 +51,19 @@ fn hidden_knobs_have_names_and_honest_hints() {
 }
 
 #[test]
+fn the_noise_gate_threshold_is_a_discrete_choice() {
+    // FUSE's NG Thresh is a 0..9 choice stored at offset 47; a full 0..255
+    // byte is not something the amp keeps.
+    assert_eq!(params::GATE_THRESHOLD_OFFSET, 47);
+    assert_eq!(params::GATE_DEPTH_OFFSET, 41);
+    assert_eq!(params::GATE_THRESHOLD_MAX, 9);
+    assert!(params::is_gate(47));
+    assert!(params::is_gate(41));
+    assert!(params::is_gate_threshold(47));
+    assert!(!params::is_gate_threshold(41));
+}
+
+#[test]
 fn the_cabinet_is_not_a_knob() {
     // The speaker is chosen in the combined amp/speaker picker, next to the
     // voice. It must not appear as another knob on the panel.

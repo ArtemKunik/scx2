@@ -75,6 +75,7 @@ impl App {
                 let mut specs = params::KNOBS
                     .iter()
                     .filter(|spec| spec.standard == standard)
+                    .filter(|spec| !params::is_gate(spec.offset))
                     .filter(|spec| self.knobs.iter().all(|knob| knob.offset != spec.offset))
                     .peekable();
                 if specs.peek().is_none() {

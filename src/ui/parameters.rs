@@ -118,7 +118,11 @@ impl App {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
 
         if let Some(offset) = bind {
-            add_knob(&mut self.knobs, offset);
+            if params::is_gate(offset) {
+                self.status = "The noise gate has its own strip under the amp.".into();
+            } else {
+                add_knob(&mut self.knobs, offset);
+            }
         }
         self.commit(&frame, &before);
     }
@@ -162,10 +166,21 @@ fn param_cell(
         Sense::click()
     };
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 58.0), sense);
-    drag_value(ui, &response, value, 255.0, 1.2);
+    let gate_threshold = params::is_gate_threshold(offset);
+    let range = if gate_threshold {
+        params::GATE_THRESHOLD_MAX as f32
+    } else {
+        255.0
+    };
+    drag_value(ui, &response, value, range, 1.2 * range / 255.0);
 
     let painter = ui.painter();
     let edited = *value != baseline;
+    let shown = if gate_threshold {
+        (*value).min(params::GATE_THRESHOLD_MAX)
+    } else {
+        *value
+    };
     let fill = if response.hovered() { RAISED } else { SIDEBAR };
     painter.rect_filled(rect, 7.0, fill);
 
@@ -176,10 +191,15 @@ fn param_cell(
         regular(10.5),
         TEXT_3,
     );
+    let readout = if gate_threshold {
+        shown.to_string()
+    } else {
+        scale10(shown)
+    };
     painter.text(
         rect.center() + Vec2::new(0.0, -2.0),
         Align2::CENTER_CENTER,
-        scale10(*value),
+        readout,
         FontId::monospace(14.0),
         if edited { AMBER } else { TEXT },
     );
@@ -198,7 +218,12 @@ fn param_cell(
     );
     painter.rect_filled(track, 1.0, HAIRLINE);
     let mut level = track;
-    level.set_right(track.left() + track.width() * (*value as f32 / 255.0));
+    let fraction = if gate_threshold {
+        shown as f32 / params::GATE_THRESHOLD_MAX as f32
+    } else {
+        *value as f32 / 255.0
+    };
+    level.set_right(track.left() + track.width() * fraction);
     painter.rect_filled(level, 1.0, if edited { AMBER } else { TEXT_2 });
 
     if flash > 0.0 {
@@ -209,10 +234,17 @@ fn param_cell(
     let name = params::offset_label(offset)
         .map(|label| format!("{label}, "))
         .unwrap_or_default();
+    let add = if params::is_gate(offset) {
+        "This parameter is on the noise gate strip under the amp."
+    } else {
+        "Right-click to add to the panel."
+    };
+    let normal = if gate_threshold {
+        format!("{shown} / {}", params::GATE_THRESHOLD_MAX)
+    } else {
+        format!("{} / 10", scale10(shown))
+    };
     response
         .on_hover_cursor(CursorIcon::ResizeVertical)
-        .on_hover_text(format!(
-            "Offset {offset}: {name}{} / 10\nRight-click to add to the panel.",
-            scale10(*value),
-        ))
+        .on_hover_text(format!("Offset {offset}: {name}{normal}\n{add}"))
 }

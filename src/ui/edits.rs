@@ -247,41 +247,30 @@ impl App {
             bypasses.remove(code);
         }
 
-        // An effect/block write makes the amp re-stream its state. Treat the
-        // current local amp settings as authoritative through that churn, so
-        // old parameter echoes cannot pull the front-panel knobs back.
-        if !blocks.is_empty() || !bypasses.is_empty() {
-            if let Some(amp) = live.block(Kind::Amp) {
-                let seen = Instant::now();
-                for offset in protocol::OFF_PARAMS..protocol::REPORT_SIZE {
-                    self.pending_live.insert(
-                        (Kind::Amp.code(), offset),
-                        PendingLive {
-                            value: amp.byte(offset),
-                            seen,
-                        },
-                    );
-                }
-            }
-            // Hold the bytes that identify what an effect is - its model and
-            // its bypass switch - the same way. A model the amp's firmware
-            // does not know, or a write it refuses, then reaches the status
-            // bar instead of the pedal silently reverting on the next dump.
-            let seen = Instant::now();
-            for change in &changes {
-                let identity = change.kind.has_model()
-                    && (change.offset == protocol::OFF_MODEL
-                        || change.offset == protocol::OFF_MODEL + 1
-                        || (change.kind.has_slot() && change.offset == protocol::OFF_BYPASS));
-                if identity {
-                    self.pending_live.insert(
-                        (change.kind.code(), change.offset),
-                        PendingLive {
-                            value: change.after,
-                            seen,
-                        },
-                    );
-                }
+        // A block write makes the amp re-stream its state, and a dump can carry
+        // the values from before the write. Hold exactly the bytes that went
+        // out with a block until the amp echoes them.
+        //
+        // Holding the whole amp block instead froze every front-panel knob for
+        // as long as the hold lasted: a hand on the amp was ignored while a
+        // write settled, so the panel stopped following the hardware. Bytes
+        // that were not sent have nothing to catch up on and stay live.
+        //
+        // The held bytes are also what makes a refusal visible: they carry the
+        // values that were sent, including an effect's model and bypass switch,
+        // so a rejected write reaches the status bar instead of silently
+        // reverting on the next dump.
+        let seen = Instant::now();
+        for change in &changes {
+            let code = change.kind.code();
+            if blocks.contains(&code) || bypasses.contains_key(&code) {
+                self.pending_live.insert(
+                    (code, change.offset),
+                    PendingLive {
+                        value: change.after,
+                        seen,
+                    },
+                );
             }
         }
 
@@ -476,6 +465,13 @@ impl App {
             self.note_clean_channel("amp voice or control");
             return;
         }
+        // NG Thresh is a discrete 0..9 choice. A wider byte is not something
+        // the amp will keep, so do not pretend it was set.
+        let value = if kind == Kind::Amp && params::is_gate_threshold(offset) {
+            value.min(params::GATE_THRESHOLD_MAX)
+        } else {
+            value
+        };
         let (bank, index) = self.selected;
         let unchanged = self
             .dump
@@ -672,6 +668,24 @@ mod tests {
             &[0x53, 0x00]
         );
         assert_eq!(&frame[44..=46], &[3, 3, 3]);
+    }
+
+    #[test]
+    fn a_block_write_only_holds_the_bytes_it_sent() {
+        let mut app = amp_app(0x0079, 0x0b); // British '70s
+        let (tx, _rx) = std::sync::mpsc::channel();
+        app.tx = Some(tx);
+        app.apply_edit(Kind::Amp, 44, 3); // a voice change, sent as a block write
+        app.send_live_edits();
+
+        assert!(
+            app.pending_live.contains_key(&(Kind::Amp.code(), 44)),
+            "the voice bytes that were sent stay protected"
+        );
+        assert!(
+            !app.pending_live.contains_key(&(Kind::Amp.code(), 32)),
+            "an untouched knob must follow the amp while the write settles"
+        );
     }
 
     #[test]

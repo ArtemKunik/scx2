@@ -1,7 +1,7 @@
 //! Merging what the amp reports into the app's state.
 
 use std::collections::BTreeMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::params;
 use crate::protocol::{self, Dump, Kind, Preset, BANK_LIVE};
@@ -13,6 +13,13 @@ use super::App;
 const LOG_LINES: usize = 8;
 /// How long a changed parameter glows in the grid, in seconds.
 const FLASH: f32 = 1.4;
+/// How long after a write the amp's echo of the *old* value is ignored.
+///
+/// Only bytes the app sent are held at all, so a hand on any other knob moves
+/// the panel immediately. For a byte that was just sent, an echo of the value
+/// from before the write is indistinguishable from a knob turned back, so the
+/// hold lasts as long as the rest of the write protection does.
+const ECHO_GRACE: Duration = PENDING_TTL;
 
 impl App {
     /// The amp's full state. The live buffer stays on screen unless the person
@@ -133,16 +140,17 @@ impl App {
         }
         let key = (Kind::Amp.code(), offset);
         if let Some(pending) = self.pending_live.get(&key) {
-            if pending.seen.elapsed() < PENDING_TTL {
-                // A write can make the amp echo an older value before it
-                // catches up. Do not let that pull the knob back.
-                if pending.value != value {
-                    return;
-                }
-            } else {
-                self.pending_live.remove(&key);
+            if pending.value != value && pending.seen.elapsed() < ECHO_GRACE {
+                // The amp is still catching up on a value this app sent and
+                // echoed the one it had before. Do not let that pull the knob
+                // back. Bytes the app did not send are not held at all, so the
+                // panel follows a hand on the amp while a write settles.
+                return;
             }
         }
+        // The report is the truth: it confirms what was sent, or the hold is
+        // over and the amp's copy is what is playing.
+        self.pending_live.remove(&key);
         let before = self
             .dump
             .live()
@@ -180,11 +188,13 @@ impl App {
                 .map(|block| block.as_bytes()[key.1]);
             // Only the bytes that identify a change are worth a warning: the
             // amp may re-quantise a parameter byte, but a model, the effect's
-            // bypass switch or the slot itself it either kept or did not.
+            // bypass switch or the slot itself it either kept or did not. The
+            // gate threshold is a discrete choice, so a mismatch is a refusal.
             let identity = key.1 == protocol::OFF_MODEL
                 || key.1 == protocol::OFF_MODEL + 1
                 || key.1 == protocol::OFF_SLOT
-                || key.1 == protocol::OFF_BYPASS;
+                || key.1 == protocol::OFF_BYPASS
+                || (key.0 == Kind::Amp.code() && params::is_gate_threshold(key.1));
             if identity && amp.is_some_and(|amp| amp != value) {
                 rejected.get_or_insert(key);
             }
@@ -211,6 +221,10 @@ impl App {
                  was playing. Its firmware may not have that one.",
                 kind.label()
             );
+        } else if key.0 == Kind::Amp.code() && params::is_gate_threshold(key.1) {
+            self.status =
+                "The amp did not keep the noise-gate threshold. NG Thresh is a 0..9 choice."
+                    .into();
         } else {
             self.status = format!("The amp did not keep the {} change.", kind.label());
         }
@@ -567,6 +581,47 @@ mod tests {
             "a refused model must be explained: {:?}",
             app.status
         );
+    }
+
+    #[test]
+    fn a_knob_turned_after_the_hold_moves_the_panel() {
+        let mut app = live_app(0x40);
+        app.pending_live.insert(
+            (Kind::Amp.code(), 32),
+            crate::ui::app::PendingLive {
+                value: 0x40,
+                seen: Instant::now() - PENDING_TTL - std::time::Duration::from_millis(50),
+            },
+        );
+        app.on_knob(32, 0x10);
+        assert_eq!(
+            live_volume(&app.dump),
+            0x10,
+            "a hand on the amp must reach the panel once the write has landed"
+        );
+        assert!(
+            app.pending_live.is_empty(),
+            "and it must stop protecting the value that was sent"
+        );
+    }
+
+    #[test]
+    fn the_echo_right_after_a_write_does_not_pull_the_knob_back() {
+        let mut app = live_app(0x40);
+        app.pending_live.insert(
+            (Kind::Amp.code(), 32),
+            crate::ui::app::PendingLive {
+                value: 0x40,
+                seen: Instant::now(),
+            },
+        );
+        app.on_knob(32, 0x10);
+        assert_eq!(
+            live_volume(&app.dump),
+            0x40,
+            "the amp's own echo of the pre-write value must be ignored"
+        );
+        assert!(app.pending_live.contains_key(&(Kind::Amp.code(), 32)));
     }
 
     #[test]

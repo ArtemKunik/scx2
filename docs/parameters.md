@@ -28,7 +28,7 @@ matches the amp's front panel. The byte sent to the amp is unchanged.
 | `0x09` | 41 + 47 | Noise gate depth | no | FUSE's `NG Depth`; also moves the gate pair |
 | `0x0a` | 42 | Bias | no | power-amp bias |
 | `0x0f` | 41, 47, 48 | Noise gate | no | gate on/off plus threshold |
-| `0x10` | 47, 48 | Noise gate threshold | no | 16-bit pair, big endian |
+| `0x10` | 47 (+ 48) | Noise gate threshold | no | FUSE's NG Thresh, a discrete 0..9 choice; 48 stays 0 |
 | `0x11` | 49 | Cabinet | no | FUSE's speaker simulation: 0 = off, 1..12 = cabinets |
 | `0x13` | 51 | Sag | no | supply sag |
 | `0x14` | 52 | Bright | no | inverted: low = bright on |
@@ -63,23 +63,28 @@ parameter through direct control index `0x11`, and `.fuse` export keeps it so
 a saved preset does not lose its speaker simulation.
 
 `44..46` holds the voice index (same value three times) and is written with a
-normal block write, not direct control. `47`/`48` behave as one 16-bit gate
-threshold and are written as a block too.
+normal block write, not direct control. `47` is FUSE's **NG Thresh**, a discrete
+`0..9` choice (`48` stays 0); the amp does not keep a larger byte, so it is
+written with the amp block too. The editor's Threshold dial is limited to that
+range; presenting a full `0..255` byte made values the amp would not keep until
+the next dump.
 
 ### Guessed hidden knobs
 
-The editor shows the five front-panel knobs plus Middle by default and puts the rest
-behind the `+` menu on the panel. Their hints are guesses based on the Mustang
-parameter names in `docs/reference/amp.h`:
+The editor shows the five front-panel knobs plus Middle by default and puts the
+other direct-control parameters behind the `+` menu on the panel. Their hints are
+guesses based on the Mustang parameter names in `docs/reference/amp.h`:
 
 - **Gain 2** - second gain stage, used by the Supersonic-style voices.
 - **Master** - output-stage level; the SCX2 has no master knob.
 - **Presence** - tone control the SCX2 panel omits.
 - **Resonance** - FUSE's name for the parameter at offset 40; likely a
   low-end/resonance trim.
-- **Noise gate depth**, **Noise gate threshold** - the noise gate; FUSE calls
-  them `NG Depth` and `NG Thresh`.
 - **Bias**, **Sag**, **Bright** - power-amp behaviour.
+
+The **noise gate** is not in this menu. It has its own strip under the cabinet
+with **Threshold** and **Depth**, the two controls FUSE puts under the amp, so
+it is always visible (see the direct-control map above).
 
 The **Cabinet** parameter is not a knob: the combined amp/speaker picker (the
 grille name plate or the Voice knob) chooses the voice and the cabinet together,
