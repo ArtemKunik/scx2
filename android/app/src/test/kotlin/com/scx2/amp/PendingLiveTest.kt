@@ -2,6 +2,7 @@ package com.scx2.amp
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,5 +84,14 @@ class PendingLiveTest {
         }
         assertEquals(0x01, merged[15].toInt() and 0xFF)
         assertTrue(confirmed.isEmpty())
+    }
+
+    @Test
+    fun `voice and selector notices request a live read-back`() {
+        assertTrue(noticeRefreshesAmp("state_changed"))
+        assertTrue(noticeRefreshesAmp("knob"))
+        assertTrue(noticeRefreshesAmp("effect_param"))
+        assertFalse(noticeRefreshesAmp("amp_param"))
+        assertFalse(noticeRefreshesAmp("ack"))
     }
 }

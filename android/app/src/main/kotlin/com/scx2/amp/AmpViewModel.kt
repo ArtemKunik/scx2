@@ -44,6 +44,7 @@ import com.scx2.core.handshakeStep2
 import com.scx2.core.modelName
 import com.scx2.core.nameChange
 import com.scx2.core.newDump
+import com.scx2.core.paramOffset
 import com.scx2.core.presetRecall
 import com.scx2.core.requestDump
 import com.scx2.core.savePreset
@@ -80,6 +81,15 @@ private const val TUNER_HOLD_MS = 450L
  * `PENDING_TTL`; a report can arrive before the amp has picked up a write.
  */
 private const val LIVE_PENDING_TTL_MS = 5_000L
+
+/**
+ * Give the amp time to settle after an app write before its own state-change
+ * notices are answered with a read-back. The amp announces our writes too.
+ */
+private const val LOCAL_WRITE_QUIET_MS = 1_000L
+
+/** Coalesce a burst of amp notices into one read-back dump. */
+private const val AMP_REFRESH_DELAY_MS = 150L
 
 /**
  * FUSE's NG Thresh is a discrete 0..9 choice. The amp stores it directly at
@@ -325,6 +335,24 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
      */
     private val pendingLive = mutableMapOf<Pair<Int, Int>, PendingLive>()
     private var lastRefresh = 0L
+    /** Set once a requested dump has reached its end marker. */
+    @Volatile
+    private var dumpComplete = false
+    /** The amp's own state-change echo is ignored until this instant. */
+    @Volatile
+    private var quietUntil = 0L
+    private var refreshPosted = false
+    private val ampRefresh = Runnable {
+        refreshPosted = false
+        val now = SystemClock.elapsedRealtime()
+        if (!usb.isOpen || demo || dump == null || !dumpComplete) return@Runnable
+        val wait = quietUntil - now
+        if (wait > 0) {
+            scheduleAmpRefresh(wait)
+        } else {
+            requestDump(silent = true)
+        }
+    }
     private var pendingDevice: UsbDevice? = null
     private var demo = false
 
@@ -438,6 +466,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         currentFx = null
         voiceDirty = false
         fxDirty = false
+        dumpComplete = false
+        quietUntil = 0L
+        main.removeCallbacks(ampRefresh)
+        refreshPosted = false
         Thread({
             val first = usb.write(handshakeStep1())
             Thread.sleep(140)
@@ -476,6 +508,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         voiceDirty = false
         fxDirty = false
         demo = false
+        dumpComplete = false
+        quietUntil = 0L
+        main.removeCallbacks(ampRefresh)
+        refreshPosted = false
         ui = ui.copy(
             link = Link.Disconnected,
             status = reason,
@@ -506,6 +542,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         }
         dump = loaded
         demo = true
+        dumpComplete = true
         ui = ui.copy(
             link = Link.Demo,
             status = "Demo backup loaded. Edits are local only.",
@@ -520,7 +557,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun onReport(raw: ByteArray) {
         val current = dump ?: return
-        dumpAdd(current, raw)
+        if (dumpAdd(current, raw)) dumpComplete = true
 
         val banner = bootBanner(raw)
         if (banner != null) {
@@ -528,8 +565,17 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val notice = classifyNotice(raw)
-        if (notice != null && notice.kind != "summary" && notice.kind != "ack") {
-            main.post { log(describeNotice(notice)) }
+        if (notice != null) {
+            val kind = notice.kind
+            if (dumpComplete) {
+                when {
+                    kind == "amp_param" -> main.post { applyAmpParamNotice(notice) }
+                    noticeRefreshesAmp(kind) -> main.post { scheduleAmpRefresh() }
+                }
+            }
+            if (kind != "summary" && kind != "ack") {
+                main.post { log(describeNotice(notice)) }
+            }
         }
 
         val now = SystemClock.elapsedRealtime()
@@ -537,6 +583,42 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             lastRefresh = now
             main.post { refreshFromDump() }
         }
+    }
+
+    /**
+     * Ask the amp for the state it just announced. A voice change on the front
+     * panel arrives as a state-change or selector-knob notice without the new
+     * block, so the live buffer has to be read back.
+     */
+    private fun scheduleAmpRefresh(delay: Long = AMP_REFRESH_DELAY_MS) {
+        if (refreshPosted) return
+        refreshPosted = true
+        main.postDelayed(ampRefresh, delay)
+    }
+
+    /** Follow a front-panel amp parameter report, or re-read if it has no byte. */
+    private fun applyAmpParamNotice(notice: com.scx2.core.Notice) {
+        val index = notice.index?.toInt() ?: return
+        val value = notice.value?.toInt() ?: return
+        val offset = paramOffset(index.toUByte())?.toInt()
+        if (offset == null) {
+            // Voice is reported with a direct-control index but lives in the
+            // model and voice bytes; read the block back instead of guessing.
+            scheduleAmpRefresh()
+            return
+        }
+        val raw = liveRaw[AMP_BLOCK] ?: return
+        val key = AMP_BLOCK to offset
+        val pending = pendingLive[key]
+        if (pending != null && pending.value != value &&
+            SystemClock.elapsedRealtime() - pending.at < LIVE_PENDING_TTL_MS
+        ) {
+            return
+        }
+        pendingLive.remove(key)
+        if ((raw[offset].toInt() and 0xFF) == value) return
+        raw[offset] = value.toByte()
+        publishLive()
     }
 
     private fun refreshFromDump() {
@@ -861,11 +943,10 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun sendEffectBlock(kind: Int): Boolean {
         val raw = liveRaw[kind] ?: return false
-        // A block write makes the amp re-stream its state. Hold the amp block
-        // too, so an older parameter echo cannot pull the front-panel knobs
-        // back while the effect is being edited.
-        rememberLiveBlock(AMP_BLOCK)
-        val sent = usb.write(asHostFrame(raw, HOST_CONTROL.toUByte()))
+        // Hold only the bytes of the block that was sent. Pinning the amp block
+        // too made the panel ignore the amp's own voice and knob moves for the
+        // whole pending lifetime after any effect edit.
+        val sent = sendToAmp(asHostFrame(raw, HOST_CONTROL.toUByte()))
         if (sent) usb.write(executeModelChange())
         return sent
     }
@@ -903,7 +984,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         amp[32 + index] = clamped.toByte()
         rememberLiveEdit(AMP_BLOCK, 32 + index, clamped)
         val model = readU16(amp, 16)
-        val sent = usb.write(
+        val sent = sendToAmp(
             directControlByte(
                 model = model.toUShort(),
                 index = index.toUByte(),
@@ -933,8 +1014,8 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = value.coerceIn(0, GATE_THRESHOLD_MAX)
         if ((amp[GATE_THRESHOLD_OFFSET].toInt() and 0xFF) == clamped) return
         amp[GATE_THRESHOLD_OFFSET] = clamped.toByte()
-        rememberLiveBlock(AMP_BLOCK)
-        val sent = usb.write(asHostFrame(amp, HOST_CONTROL.toUByte()))
+        rememberLiveEdit(AMP_BLOCK, GATE_THRESHOLD_OFFSET, clamped)
+        val sent = sendToAmp(asHostFrame(amp, HOST_CONTROL.toUByte()))
         if (sent) usb.write(executeModelChange())
         publishLive()
         log(
@@ -959,7 +1040,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         for (offset in VOICE_OFFSET..VOICE_OFFSET + 2) {
             rememberLiveEdit(AMP_BLOCK, offset, amp[offset].toInt())
         }
-        val sent = usb.write(asHostFrame(amp, HOST_CONTROL.toUByte()))
+        val sent = sendToAmp(asHostFrame(amp, HOST_CONTROL.toUByte()))
         usb.write(executeModelChange())
         publishLive()
         log(
@@ -979,7 +1060,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         amp[CABINET_OFFSET] = cabinet.toByte()
         rememberLiveEdit(AMP_BLOCK, CABINET_OFFSET, cabinet)
         val model = readU16(amp, 16)
-        val sent = usb.write(
+        val sent = sendToAmp(
             directControlByte(
                 model = model.toUShort(),
                 index = CABINET_PARAM.toUByte(),
@@ -1002,7 +1083,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         if (kind == KIND_REVERB) {
             // FUSE's fast frame is verified for the reverb family only.
             val slot = raw[18].toInt() and 0xFF
-            usb.write(bypass(kind.toUByte(), slot.toUByte(), bypassed))
+            sendToAmp(bypass(kind.toUByte(), slot.toUByte(), bypassed))
         } else {
             // Stomp, modulation and delay keep bypass inside the block write,
             // exactly like the desktop editor.
@@ -1042,7 +1123,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
         var sent = false
         for (block in recall.blocks) {
             val raw = liveRaw[block.kind.toInt()] ?: continue
-            val written = usb.write(asHostFrame(raw, HOST_CONTROL.toUByte()))
+            val written = sendToAmp(asHostFrame(raw, HOST_CONTROL.toUByte()))
             if (written) usb.write(executeModelChange())
             sent = sent || written
         }
@@ -1076,7 +1157,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val raw = nameChange(bank.toUByte(), index.toUByte(), trimmed)
-        val sent = usb.write(asHostFrame(raw, HOST_CONTROL.toUByte()))
+        val sent = sendToAmp(asHostFrame(raw, HOST_CONTROL.toUByte()))
         if (sent) usb.write(executeModelChange())
         dump?.let {
             dumpAdd(it, raw)
@@ -1184,7 +1265,7 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun writeStore(bank: Int, index: Int, name: String): Boolean =
-        usb.write(savePreset(bank.toUByte(), index.toUByte(), name))
+        sendToAmp(savePreset(bank.toUByte(), index.toUByte(), name))
 
     /** Keep a stored name; only an unnamed slot borrows the live buffer's name. */
     private fun storedName(preset: PresetUi): String {
@@ -1198,9 +1279,27 @@ class AmpViewModel(application: Application) : AndroidViewModel(application) {
             setError("Connect the amp before refreshing its memory.")
             return
         }
+        requestDump(silent = false)
+    }
+
+    private fun requestDump(silent: Boolean) {
+        if (!usb.isOpen) return
+        dumpComplete = false
         dump = newDump()
-        ui = ui.copy(status = "Reading the amp's preset memory…")
+        if (!silent) ui = ui.copy(status = "Reading the amp's preset memory…")
         usb.write(requestDump())
+    }
+
+    /** Send an app-initiated write and start the quiet window around its echo. */
+    private fun sendToAmp(frame: ByteArray): Boolean {
+        val sent = usb.write(frame)
+        if (sent) {
+            quietUntil = maxOf(
+                quietUntil,
+                SystemClock.elapsedRealtime() + LOCAL_WRITE_QUIET_MS,
+            )
+        }
+        return sent
     }
 
     // ---------------------------------------------------------------------
@@ -1367,6 +1466,12 @@ internal fun mergePendingBytes(
         }
     }
     return raw to confirmed
+}
+
+/** Whether an amp notice means live state changed and has to be read back. */
+internal fun noticeRefreshesAmp(kind: String): Boolean = when (kind) {
+    "state_changed", "knob", "effect_param" -> true
+    else -> false
 }
 
 private inline fun <reified T : android.os.Parcelable> Intent.parcelableExtra(name: String): T? =

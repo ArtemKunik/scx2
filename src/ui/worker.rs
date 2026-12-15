@@ -445,6 +445,7 @@ fn run(amp: &Amp, send: &impl Fn(Ev), rx: &Receiver<Cmd>) -> Result<()> {
             || !device_out.is_empty();
         if let Some(report) = amp.read_report(if busy { 2 } else { 15 })? {
             let now = Instant::now();
+            let mut refresh = false;
             match protocol::classify(&report) {
                 Some(Notice::AmpParam { index, value, .. }) => {
                     if let Some(offset) = params::offset_for_index(index) {
@@ -453,6 +454,10 @@ fn run(amp: &Amp, send: &impl Fn(Ev), rx: &Receiver<Cmd>) -> Result<()> {
                         if let Some(dump) = collecting.as_mut() {
                             dump.newer.insert(offset, value);
                         }
+                    } else {
+                        // Voice and gate parameters are reported with a
+                        // direct-control index but have no single block byte.
+                        refresh = true;
                     }
                 }
                 Some(Notice::Ack { status }) => {
@@ -463,12 +468,18 @@ fn run(amp: &Amp, send: &impl Fn(Ev), rx: &Receiver<Cmd>) -> Result<()> {
                         )));
                     }
                 }
-                // Dumps end with these same reports, so only react between
-                // dumps. Ignore the announcement that our own write causes.
-                Some(Notice::StateChanged) if collecting.is_none() && now >= quiet_until => {
-                    dump_soon = Some(now + SOON);
-                }
+                // A voice or effect change, or a front-panel selector detent,
+                // only says that something moved; read the live buffer back so
+                // the app follows it instead of waiting for the fallback poll.
+                Some(Notice::StateChanged)
+                | Some(Notice::KnobPosition { .. })
+                | Some(Notice::EffectParam { .. }) => refresh = true,
                 _ => {}
+            }
+            // Dumps end with these same reports, so only react between dumps.
+            // Ignore the announcement that our own write causes.
+            if refresh && collecting.is_none() && now >= quiet_until {
+                dump_soon = Some(now + SOON);
             }
 
             if let Some(state) = collecting.as_mut() {
