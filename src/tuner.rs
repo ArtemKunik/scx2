@@ -16,7 +16,9 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample};
 
 // The DSP is shared with the phone app; this module keeps the audio stream.
-pub use crate::pitch::{note_for, Analysis, Note, PitchTracker, Reading, StringReading, STRINGS};
+pub use crate::pitch::{
+    note_for, Analysis, Note, PitchTracker, Reading, StringReading, Tuning, STRINGS, TUNINGS,
+};
 
 const EVENT_CAPACITY: usize = 128;
 /// Two seconds of audio may wait for the analysis thread. It never blocks the
@@ -28,19 +30,13 @@ const QUEUE_SAMPLES: usize = 48_000 * 2;
 /// Windows names the endpoint after the jack (`Internal AUX Jack (SuperChamp X2
 /// Amp)`). ALSA names it after the card, and the card id is the USB product
 /// string cut down to `Amp`, so its PCMs read `hw:CARD=Amp,DEV=0`.
-const AMP_INPUT_HINTS: [&str; 4] = [
-    "superchamp",
-    "super champ",
-    "internal aux jack",
-    "card=amp",
-];
+const AMP_INPUT_HINTS: [&str; 4] = ["superchamp", "super champ", "internal aux jack", "card=amp"];
 
 /// Whether an audio input name looks like the amp's USB capture endpoint.
 pub fn is_amp_input(name: &str) -> bool {
     let name = name.to_lowercase();
     AMP_INPUT_HINTS.iter().any(|hint| name.contains(hint))
 }
-
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -69,10 +65,18 @@ pub struct Tuner {
     pub reading: Reading,
     pub strings: [StringReading; 6],
     pub error: Option<String>,
+    /// Open-string tuning the six-string row follows.
+    pub tuning: Tuning,
+    /// Show a low–high needle word instead of the note name.
+    pub show_low_high: bool,
+    /// The tuning as seen by the analysis thread, so changes take effect
+    /// without reopening the audio input.
+    shared_tuning: Arc<Mutex<Tuning>>,
 }
 
 impl Default for Tuner {
     fn default() -> Self {
+        let tuning = Tuning::STANDARD;
         Tuner {
             stop: None,
             events: None,
@@ -83,6 +87,9 @@ impl Default for Tuner {
             reading: Reading::default(),
             strings: [StringReading::default(); 6],
             error: None,
+            tuning,
+            show_low_high: false,
+            shared_tuning: Arc::new(Mutex::new(tuning)),
         }
     }
 }
@@ -108,10 +115,11 @@ impl Tuner {
         let (event_tx, event_rx) = sync_channel(EVENT_CAPACITY);
         let wanted = device.clone();
         let error_tx = event_tx.clone();
+        let tuning = Arc::clone(&self.shared_tuning);
         let worker = std::thread::Builder::new()
             .name("scx2-tuner".into())
             .spawn(move || {
-                if let Err(error) = run_audio(wanted, event_tx, stop_rx) {
+                if let Err(error) = run_audio(wanted, event_tx, stop_rx, tuning) {
                     let _ = error_tx.try_send(Event::Error(format!("{error:#}")));
                 }
             });
@@ -194,9 +202,29 @@ impl Tuner {
     pub fn note(&self) -> Option<Note> {
         self.reading.frequency.and_then(note_for)
     }
+
+    /// Follow a different open-string tuning. The running audio stream picks
+    /// it up on the next analysis window.
+    pub fn set_tuning(&mut self, tuning: Tuning) {
+        if self.tuning == tuning {
+            return;
+        }
+        self.tuning = tuning;
+        if let Ok(mut shared) = self.shared_tuning.lock() {
+            *shared = tuning;
+        }
+        // The old tuning's string readings no longer mean anything. The
+        // monophonic note and level do not depend on the tuning.
+        self.strings = [StringReading::default(); 6];
+    }
 }
 
-fn run_audio(wanted: Option<String>, events: SyncSender<Event>, stop: Receiver<()>) -> Result<()> {
+fn run_audio(
+    wanted: Option<String>,
+    events: SyncSender<Event>,
+    stop: Receiver<()>,
+    tuning: Arc<Mutex<Tuning>>,
+) -> Result<()> {
     let host = cpal::default_host();
     let mut inputs = Vec::new();
     for device in host.input_devices().context("listing audio inputs")? {
@@ -247,9 +275,10 @@ fn run_audio(wanted: Option<String>, events: SyncSender<Event>, stop: Receiver<(
         let queue = Arc::clone(&queue);
         let running = Arc::clone(&running);
         let events = events.clone();
+        let tuning = Arc::clone(&tuning);
         std::thread::Builder::new()
             .name("scx2-tuner-dsp".into())
-            .spawn(move || analyse(queue, running, events, sample_rate))
+            .spawn(move || analyse(queue, running, events, sample_rate, tuning))
             .context("starting the pitch analysis thread")?
     };
     let _ = events.try_send(Event::Running(name));
@@ -351,10 +380,13 @@ fn analyse(
     running: Arc<AtomicBool>,
     events: SyncSender<Event>,
     sample_rate: f32,
+    tuning: Arc<Mutex<Tuning>>,
 ) {
     let mut tracker = PitchTracker::new(sample_rate);
     let mut scratch: Vec<f32> = Vec::with_capacity(4096);
     while running.load(Ordering::Relaxed) {
+        let wanted = tuning.lock().map(|tuning| *tuning).unwrap_or_default();
+        tracker.set_tuning(wanted);
         scratch.clear();
         if let Ok(mut queue) = queue.lock() {
             scratch.extend(queue.drain(..));

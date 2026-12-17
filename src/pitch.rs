@@ -29,6 +29,102 @@ pub const STRINGS: [(&str, f32); 6] = [
     ("E4", 329.6276),
 ];
 
+/// Standard tuning's open strings as MIDI note numbers, low string first.
+const STANDARD_MIDI: [i32; 6] = [40, 45, 50, 55, 59, 64];
+
+/// A guitar tuning: six open strings as semitone offsets from standard, low
+/// string first. The six-string row probes these pitches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tuning {
+    pub name: &'static str,
+    pub offsets: [i8; 6],
+}
+
+/// The tunings offered in the tuner. Standard comes first and is the default.
+pub const TUNINGS: [Tuning; 11] = [
+    Tuning {
+        name: "Standard",
+        offsets: [0, 0, 0, 0, 0, 0],
+    },
+    Tuning {
+        name: "Drop D",
+        offsets: [-2, 0, 0, 0, 0, 0],
+    },
+    Tuning {
+        name: "Half Step Down",
+        offsets: [-1, -1, -1, -1, -1, -1],
+    },
+    Tuning {
+        name: "Full Step Down",
+        offsets: [-2, -2, -2, -2, -2, -2],
+    },
+    Tuning {
+        name: "Drop C#",
+        offsets: [-3, 0, 0, 0, 0, 0],
+    },
+    Tuning {
+        name: "Drop C",
+        offsets: [-4, -2, -2, -2, -2, -2],
+    },
+    Tuning {
+        name: "Drop B",
+        offsets: [-5, -3, -3, -3, -3, -3],
+    },
+    Tuning {
+        name: "DADGAD",
+        offsets: [-2, 0, 0, 0, -2, -2],
+    },
+    Tuning {
+        name: "Open G",
+        offsets: [-2, -2, 0, 0, 0, -2],
+    },
+    Tuning {
+        name: "Open D",
+        offsets: [-2, 0, 0, -1, -2, -2],
+    },
+    Tuning {
+        name: "Open E",
+        offsets: [0, 2, 2, 1, 0, 0],
+    },
+];
+
+impl Tuning {
+    pub const STANDARD: Tuning = TUNINGS[0];
+
+    /// MIDI note numbers of the six open strings, low string first.
+    pub fn midi(&self) -> [i32; 6] {
+        let mut notes = STANDARD_MIDI;
+        for (note, offset) in notes.iter_mut().zip(self.offsets) {
+            *note += offset as i32;
+        }
+        notes
+    }
+
+    /// Open-string frequencies in Hz, low string first.
+    pub fn frequencies(&self) -> [f32; 6] {
+        self.midi().map(midi_frequency)
+    }
+
+    /// Open-string names, e.g. `["E2", "A2", "D3", "G3", "B3", "E4"]`.
+    pub fn string_names(&self) -> [String; 6] {
+        self.midi().map(|midi| {
+            let index = midi.rem_euclid(12) as usize;
+            let octave = (midi / 12) - 1;
+            format!("{}{octave}", NOTE_NAMES[index])
+        })
+    }
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Tuning::STANDARD
+    }
+}
+
+fn midi_frequency(midi: i32) -> f32 {
+    440.0 * 2.0f32.powf((midi - 69) as f32 / 12.0)
+}
+
 /// A frequency rounded to the nearest equal-tempered note.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Note {
@@ -162,6 +258,7 @@ pub struct PitchTracker {
     max_lag: usize,
     /// Hann window, so the string probes do not leak between harmonics.
     hann: Vec<f32>,
+    tuning: Tuning,
     probes: [StringProbe; 6],
 }
 
@@ -177,6 +274,11 @@ struct StringProbe {
 
 impl PitchTracker {
     pub fn new(sample_rate: f32) -> Self {
+        Self::with_tuning(sample_rate, Tuning::STANDARD)
+    }
+
+    /// A tracker whose string probes follow `tuning` instead of standard.
+    pub fn with_tuning(sample_rate: f32, tuning: Tuning) -> Self {
         let window = window_len(sample_rate);
         let hop = (window / 2).max(1);
         let min_lag = ((sample_rate / MAX_FREQ).floor() as usize).max(1);
@@ -198,7 +300,8 @@ impl PitchTracker {
             min_lag,
             max_lag,
             hann,
-            probes: STRINGS.map(|(_, frequency)| StringProbe {
+            tuning,
+            probes: tuning.frequencies().map(|frequency| StringProbe {
                 frequency,
                 phase: None,
                 cents: 0.0,
@@ -208,6 +311,25 @@ impl PitchTracker {
 
     pub fn sample_rate(&self) -> f32 {
         self.sample_rate
+    }
+
+    pub fn tuning(&self) -> Tuning {
+        self.tuning
+    }
+
+    /// Retune the open-string probes. String phase history is dropped, so the
+    /// next window starts clean.
+    pub fn set_tuning(&mut self, tuning: Tuning) {
+        if self.tuning == tuning {
+            return;
+        }
+        self.tuning = tuning;
+        let frequencies = tuning.frequencies();
+        for (probe, frequency) in self.probes.iter_mut().zip(frequencies) {
+            probe.frequency = frequency;
+            probe.phase = None;
+            probe.cents = 0.0;
+        }
     }
 
     /// Feed one mono sample. Returns an analysis when a full window is ready.
@@ -444,5 +566,63 @@ mod tests {
         let estimate = estimate(&vec![0.0; 8192], 44_100.0);
         assert_eq!(estimate.frequency, None);
         assert_eq!(estimate.note, None);
+    }
+
+    #[test]
+    fn tuning_presets_name_their_open_strings() {
+        let standard = Tuning::STANDARD.string_names();
+        assert_eq!(standard, ["E2", "A2", "D3", "G3", "B3", "E4"]);
+
+        let drop_d = TUNINGS
+            .iter()
+            .find(|tuning| tuning.name == "Drop D")
+            .expect("Drop D");
+        assert_eq!(drop_d.string_names(), ["D2", "A2", "D3", "G3", "B3", "E4"]);
+        assert!((drop_d.frequencies()[0] - 73.4162).abs() < 0.01);
+
+        let flat = TUNINGS
+            .iter()
+            .find(|tuning| tuning.name == "Half Step Down")
+            .expect("Half Step Down");
+        assert_eq!(
+            flat.string_names(),
+            ["D#2", "G#2", "C#3", "F#3", "A#3", "D#4"]
+        );
+
+        // Every offered string must sit inside the detector's YIN range.
+        for tuning in TUNINGS {
+            for frequency in tuning.frequencies() {
+                assert!(
+                    (MIN_FREQ..=MAX_FREQ).contains(&frequency),
+                    "{} has {frequency} Hz outside the detector range",
+                    tuning.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tracker_tracks_the_selected_tuning() {
+        let drop_d = TUNINGS
+            .iter()
+            .find(|tuning| tuning.name == "Drop D")
+            .copied()
+            .expect("Drop D");
+        let sample_rate = 44_100.0;
+        let mut tracker = PitchTracker::with_tuning(sample_rate, drop_d);
+        let samples = sine(drop_d.frequencies()[0], sample_rate, 0.6);
+        let mut last = None;
+        for sample in samples {
+            if let Some(analysis) = tracker.push(sample) {
+                last = Some(analysis);
+            }
+        }
+        let analysis = last.expect("an analysis");
+        let low = analysis.strings[0];
+        assert!(low.active, "the low D should be sounding");
+        assert!(low.cents.abs() < 3.0, "low D read {:.1} cents", low.cents);
+
+        tracker.set_tuning(Tuning::STANDARD);
+        assert_eq!(tracker.tuning(), Tuning::STANDARD);
     }
 }

@@ -125,10 +125,16 @@ compares only the blocks the target bank stores.
 ## Tuner
 
 **Tuner** opens a polyphonic guitar tuner fed by the amp's USB audio output.
-Choose it from the header's `···` menu and strum: all six strings of standard
-tuning are tracked at once, each with its own cents readout, and the note under
-the cursor gets a large strobe display. A string turns green when it is within a
-few cents.
+Choose it from the header's `···` menu and strum: all six open strings are
+tracked at once, each with its own cents readout, and the note under the cursor
+gets a large strobe display. A string turns green when it is within a few cents.
+
+The tuning dropdown beside the device picker selects the open-string tuning the
+six-string row follows: Standard, Drop D, Half Step Down, Full Step Down,
+Drop C#, Drop C, Drop B, DADGAD, Open G, Open D or Open E. Hover an entry to see
+its six open strings. **NOTE** / **LOW–HIGH** switches the large readout between
+the detected note (name, octave, cents and frequency) and a simpler direction
+word — **TOO LOW**, **IN TUNE** or **TOO HIGH** — with a low-to-high needle.
 
 The tuner follows the amp's input automatically; **Rescan** re-lists devices, and
 if Windows has the amp's capture endpoint disabled, **Enable amp input** switches

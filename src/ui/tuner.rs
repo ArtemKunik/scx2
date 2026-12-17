@@ -9,7 +9,7 @@ use super::paint::elided;
 use super::theme::*;
 use super::App;
 use crate::endpoint::EnableJob;
-use crate::tuner::{is_amp_input, Status, StringReading, STRINGS};
+use crate::tuner::{is_amp_input, Status, StringReading, Tuning, TUNINGS};
 
 const IN_TUNE: Color32 = Color32::from_rgb(126, 207, 143);
 const IN_TUNE_DIM: Color32 = Color32::from_rgb(32, 52, 40);
@@ -66,6 +66,9 @@ impl App {
         let selected = self.tuner.selected.clone();
         let devices = self.tuner.devices.clone();
         let using_amp = selected.as_deref().is_some_and(is_amp_input);
+        let tuning: Tuning = self.tuner.tuning;
+        let mut chosen_tuning = tuning;
+        let mut low_high = self.tuner.show_low_high;
         let mut chosen = None;
         let mut rescan = false;
         let mut enable = false;
@@ -136,9 +139,53 @@ impl App {
                 {
                     enable = true;
                 }
+
+                ui.add_space(6.0);
+                if ui
+                    .selectable_label(
+                        low_high,
+                        egui::RichText::new("LOW–HIGH").font(regular(10.5)),
+                    )
+                    .on_hover_text("Show a low–high needle word instead of the note name")
+                    .clicked()
+                {
+                    low_high = true;
+                }
+                if ui
+                    .selectable_label(!low_high, egui::RichText::new("NOTE").font(regular(10.5)))
+                    .on_hover_text("Show the detected note, octave and cents")
+                    .clicked()
+                {
+                    low_high = false;
+                }
+
+                ui.add_space(6.0);
+                egui::ComboBox::from_id_source("tuner-tuning")
+                    .selected_text(
+                        egui::RichText::new(tuning.name)
+                            .font(regular(11.0))
+                            .color(TEXT_2),
+                    )
+                    .width(150.0)
+                    .show_ui(ui, |ui| {
+                        for option in TUNINGS {
+                            let strings = option.string_names().join(" ");
+                            if ui
+                                .selectable_label(tuning == option, option.name)
+                                .on_hover_text(strings)
+                                .clicked()
+                            {
+                                chosen_tuning = option;
+                            }
+                        }
+                    });
             });
         });
 
+        if chosen_tuning != self.tuner.tuning {
+            self.tuner.set_tuning(chosen_tuning);
+        }
+        self.tuner.show_low_high = low_high;
         if enable {
             self.start_amp_input();
         }
@@ -186,7 +233,8 @@ impl App {
         let cell = ((width - GAP * 5.0) / 6.0).max(60.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, STRING_H), Sense::hover());
         let painter = ui.painter();
-        for (index, (name, _)) in STRINGS.iter().enumerate() {
+        let names = self.tuner.tuning.string_names();
+        for (index, name) in names.iter().enumerate() {
             let left = rect.left() + index as f32 * (cell + GAP);
             let cell_rect =
                 Rect::from_min_size(Pos2::new(left, rect.top()), Vec2::new(cell, STRING_H));
@@ -203,11 +251,98 @@ impl App {
         let level = self.tuner.reading.level;
         let time = ui.input(|input| input.time) as f32;
 
-        self.tuner_note(painter, rect, note, frequency);
+        if self.tuner.show_low_high {
+            self.tuner_low_high(painter, rect, note);
+        } else {
+            self.tuner_note(painter, rect, note, frequency);
+        }
         self.tuner_strobe(painter, rect, note.map(|note| note.cents), time);
         self.tuner_meter(painter, rect, level, note.is_some());
 
         response.on_hover_cursor(CursorIcon::Default);
+    }
+
+    /// The low–high view: instead of naming the note, say whether the pitch is
+    /// too low or too high and show a needle on a low–high ruler.
+    fn tuner_low_high(&self, painter: &Painter, rect: Rect, note: Option<crate::tuner::Note>) {
+        let left = rect.left() + 6.0;
+        let right = rect.left() + 172.0;
+        let middle = rect.top() + 30.0;
+
+        let Some(note) = note else {
+            painter.text(
+                Pos2::new(left, middle + 6.0),
+                Align2::LEFT_CENTER,
+                "—",
+                semibold(40.0),
+                TEXT_3,
+            );
+            let hint = match self.tuner.status {
+                Status::Error => "check the input",
+                Status::Starting => "waiting for audio",
+                _ => "play a string",
+            };
+            painter.text(
+                Pos2::new(left, middle + 36.0),
+                Align2::LEFT_CENTER,
+                hint,
+                regular(11.0),
+                TEXT_3,
+            );
+            return;
+        };
+
+        let (label, hint, ink) = if note.cents < -IN_TUNE_CENTS {
+            ("TOO LOW", "raise the pitch", AMBER)
+        } else if note.cents > IN_TUNE_CENTS {
+            ("TOO HIGH", "lower the pitch", AMBER)
+        } else {
+            ("IN TUNE", "holding", IN_TUNE)
+        };
+        painter.text(
+            Pos2::new(left, middle),
+            Align2::LEFT_CENTER,
+            label,
+            semibold(28.0),
+            ink,
+        );
+        painter.text(
+            Pos2::new(left, middle + 22.0),
+            Align2::LEFT_CENTER,
+            hint,
+            regular(11.0),
+            if ink == IN_TUNE { IN_TUNE } else { TEXT_2 },
+        );
+
+        let track = Rect::from_min_max(
+            Pos2::new(left + 4.0, middle + 40.0),
+            Pos2::new(right - 8.0, middle + 43.0),
+        );
+        painter.rect_filled(track, 1.5, HAIRLINE);
+        let center = track.center().x;
+        painter.line_segment(
+            [
+                Pos2::new(center, track.top() - 3.0),
+                Pos2::new(center, track.bottom() + 3.0),
+            ],
+            stroke(1.0, TEXT_3),
+        );
+        let x = center + (track.width() / 2.0) * (note.cents / 50.0).clamp(-1.0, 1.0);
+        painter.circle_filled(Pos2::new(x, track.center().y), 3.5, ink);
+        painter.text(
+            Pos2::new(track.left(), track.bottom() + 6.0),
+            Align2::LEFT_TOP,
+            "LOW",
+            semibold(8.0),
+            TEXT_3,
+        );
+        painter.text(
+            Pos2::new(track.right(), track.bottom() + 6.0),
+            Align2::RIGHT_TOP,
+            "HIGH",
+            semibold(8.0),
+            TEXT_3,
+        );
     }
 
     fn tuner_note(
@@ -413,7 +548,12 @@ fn paint_string(painter: &Painter, rect: Rect, name: &str, reading: StringReadin
     painter.rect_filled(rect, 7.0, fill);
     painter.rect_stroke(rect, 7.0, stroke(1.0, edge));
 
-    let (letter, octave) = name.split_at(1);
+    // Note names can carry an accidental, e.g. "D#2"; the octave is the digit
+    // that follows it.
+    let split = name
+        .find(|character: char| character.is_ascii_digit())
+        .unwrap_or(name.len());
+    let (letter, octave) = name.split_at(split);
     let ink = if reading.active { TEXT } else { TEXT_3 };
     painter.text(
         Pos2::new(rect.left() + 12.0, rect.top() + 11.0),
@@ -423,7 +563,10 @@ fn paint_string(painter: &Painter, rect: Rect, name: &str, reading: StringReadin
         ink,
     );
     painter.text(
-        Pos2::new(rect.left() + 32.0, rect.top() + 20.0),
+        Pos2::new(
+            rect.left() + 32.0 + 12.0 * letter.chars().count().saturating_sub(1) as f32,
+            rect.top() + 20.0,
+        ),
         Align2::LEFT_TOP,
         octave,
         regular(10.0),

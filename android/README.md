@@ -89,7 +89,7 @@ Tagged releases also build the app in
 `scx2-<version>-android.apk` to the GitHub Release. That copy uses
 `100 + GitHub run number` as `versionCode`, which keeps it below the Azure band
 so the blob-storage build always installs over it. `versionName` tracks the
-desktop crate (`0.4.1`).
+desktop crate (`0.4.2`).
 
 ## Run
 
